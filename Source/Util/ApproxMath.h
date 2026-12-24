@@ -59,7 +59,7 @@ private:
                 return val;
             }
 
-            if (val != val || val == std::numeric_limits<T>::infinity() || val == -std::numeric_limits<T>::infinity())
+            if (val != val) // infinity() warns under fast-math; the max_exact comparison below handles it
             {
                 return val;
             }
