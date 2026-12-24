@@ -63,6 +63,7 @@ namespace KeySnap
         flush();
         noteTarget.allNotesOff();
         heldHistory.fill(0);
+        displayMask.store(0, std::memory_order_relaxed);
     }
 
     BinRange KeySnapEngine::currentRange() const noexcept
@@ -81,32 +82,62 @@ namespace KeySnap
         return {.wet = output * settings.mix, .dry = output * (1.0f - settings.mix)};
     }
 
+    void KeySnapEngine::updateGainGoal() noexcept
+    {
+        const StftFrame::Gains target = targetGains();
+        if (snapGains)
+        {
+            gains = target;
+            rampRemaining = 0;
+            snapGains = false;
+        }
+        else if (target.wet != gainGoal.wet || target.dry != gainGoal.dry)
+        {
+            rampRemaining = layout.hop();
+        }
+        gainGoal = target;
+    }
+
+    void KeySnapEngine::advanceGains(const int numSamples) noexcept
+    {
+        if (numSamples >= rampRemaining)
+        {
+            gains = gainGoal;
+            rampRemaining = 0;
+            return;
+        }
+        const float fraction = static_cast<float>(numSamples) / static_cast<float>(rampRemaining);
+        gains.wet += (gainGoal.wet - gains.wet) * fraction;
+        gains.dry += (gainGoal.dry - gains.dry) * fraction;
+        rampRemaining -= numSamples;
+    }
+
     void KeySnapEngine::process(const Block& block) noexcept
     {
         const bool sidechainConnected = block.sidechain[0] != nullptr;
-        const StftFrame::Gains target = targetGains();
+        updateGainGoal();
 
         for (int offset = 0; offset < block.numSamples;)
         {
             StftFrame::Io io;
             io.numSamples = std::min(block.numSamples - offset, stft.samplesUntilFrame());
+            if (rampRemaining > 0)
+                io.numSamples = std::min(io.numSamples, rampRemaining);
             for (size_t c = 0; c < channels; ++c)
             {
                 io.host[c] = block.main[c] + offset;
                 io.sidechain[c] = sidechainConnected ? block.sidechain[c] + offset : nullptr;
             }
-            io.from = snapGains ? target : gains;
-            io.to = target;
-            gains = target;
-            snapGains = false;
+            io.from = gains;
+            advanceGains(io.numSamples);
+            io.to = gains;
 
             if (stft.exchange(io))
                 processFrame(sidechainConnected);
             offset += io.numSamples;
         }
 
-        displayMask.store(settings.mode == TargetMode::key ? settings.keyMask : noteTarget.heldMask(),
-                          std::memory_order_relaxed);
+        displayMask.store(noteTarget.heldMask(), std::memory_order_relaxed);
     }
 
     void KeySnapEngine::processFrame(const bool sidechainConnected) noexcept
@@ -125,7 +156,8 @@ namespace KeySnap
         const PitchSnapper::Settings snap{
             .mask = settings.mode == TargetMode::key ? settings.keyMask : held,
             .amount = settings.amount,
-            .range = range
+            .lowBin = std::min(settings.lowHz, settings.highHz) / layout.binHz,
+            .highBin = std::max(settings.lowHz, settings.highHz) / layout.binHz
         };
 
         const bool useSidechain = settings.compOn && settings.compSidechain && sidechainConnected;

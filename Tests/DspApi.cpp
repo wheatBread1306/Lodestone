@@ -37,7 +37,7 @@ KEYSNAP_API void ks_flush(KeySnapEngine* e) { e->flush(); }
 KEYSNAP_API void ks_reset(KeySnapEngine* e) { e->reset(); }
 KEYSNAP_API void ks_note_on(KeySnapEngine* e, const int note) { e->notes().noteOn(note); }
 KEYSNAP_API void ks_note_off(KeySnapEngine* e, const int note) { e->notes().noteOff(note); }
-KEYSNAP_API int ks_current_mask(const KeySnapEngine* e) { return e->currentMask(); }
+KEYSNAP_API int ks_held_mask(const KeySnapEngine* e) { return e->heldMask(); }
 
 KEYSNAP_API void ks_settings(KeySnapEngine* e, const ApiSettings* s)
 {

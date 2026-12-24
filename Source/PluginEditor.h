@@ -15,10 +15,16 @@ public:
     void resized() override;
 
 private:
+    // Replaces JUCE defaults that use juce::Path
     struct Look final : juce::LookAndFeel_V4
     {
         Look();
         void drawCornerResizer(juce::Graphics& g, int w, int h, bool isMouseOver, bool isMouseDragging) override;
+        void drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
+                               bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text,
+                               const juce::String& shortcutKeyText, const juce::Drawable* icon,
+                               const juce::Colour* textColour) override;
+        void drawPopupMenuUpDownArrow(juce::Graphics& g, int width, int height, bool isScrollUpArrow) override;
     };
 
     Look look;

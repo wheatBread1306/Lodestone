@@ -131,19 +131,14 @@ namespace KeySnap
 
     void PitchSnapper::process(Spectrum& spectrum, const Settings& settings) noexcept
     {
-        if (settings.mask == 0 || settings.amount == 0.0f)
-        {
-            hasPrevious = false;
-            return;
-        }
-
         const int bins = layout.bins();
         currentFrame ^= 1;
         Frame& current = frames[currentFrame];
         std::copy_n(spectrum.re.data(), bins, current.re.data() + guard);
         std::copy_n(spectrum.im.data(), bins, current.im.data() + guard);
 
-        if (!hasPrevious)
+        // Keep frames while idle; otherwise correction resumes one hop late
+        if (!hasPrevious || settings.mask == 0 || settings.amount == 0.0f)
         {
             current.regions[0] = {.begin = 0, .end = bins};
             current.numRegions = 1;
@@ -209,11 +204,11 @@ namespace KeySnap
         float* const __restrict shift = peakShift.data();
         computeFrequencies(cross, dot, peaks, frequency, shift, layout.binHz / 440.0f, num);
 
-        const float lowest = std::max(static_cast<float>(settings.range.begin), 1.0e-3f);
-        const float highest = static_cast<float>(settings.range.end);
+        const float lowest = std::max(settings.lowBin, 1.0e-3f);
+        const float highest = settings.highBin;
         for (int r = 0; r < num; ++r)
         {
-            const bool inside = (frequency[r] >= lowest) & (frequency[r] < highest);
+            const bool inside = (frequency[r] >= lowest) & (frequency[r] <= highest);
             const float semitones = settings.amount * NoteTarget::correction(shift[r], settings.mask);
             shift[r] = inside ? semitones : 0.0f;
         }

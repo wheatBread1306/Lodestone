@@ -16,7 +16,7 @@ namespace KeySnap
         {
             NoteMask mask = 0;      // 0 = off
             float amount = 1.0f;    // 0..1
-            BinRange range{};
+            float lowBin = 0.0f, highBin = 0.0f;    // bins; applies to the peak's original frequency
         };
 
         void prepare(const FftLayout& newLayout) noexcept;

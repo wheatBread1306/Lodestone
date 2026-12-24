@@ -58,12 +58,14 @@ namespace KeySnap
         SpectrumFeed& feed() noexcept { return spectrumFeed; }
         [[nodiscard]] const FftLayout& fftLayout() const noexcept { return layout; }
 
-        [[nodiscard]] NoteMask currentMask() const noexcept { return displayMask.load(std::memory_order_relaxed); }
+        [[nodiscard]] NoteMask heldMask() const noexcept { return displayMask.load(std::memory_order_relaxed); }
 
     private:
         void processFrame(bool sidechainConnected) noexcept;
         [[nodiscard]] BinRange currentRange() const noexcept;
         [[nodiscard]] StftFrame::Gains targetGains() const noexcept;
+        void updateGainGoal() noexcept;
+        void advanceGains(int numSamples) noexcept;
 
         Settings settings{};
         FftLayout layout{};
@@ -79,8 +81,10 @@ namespace KeySnap
         // A frame is centred 2 hops back, so notes are delayed to match
         std::array<NoteMask, 2> heldHistory{};
 
-        StftFrame::Gains gains{};
-        bool snapGains = true;
+        // Mix and Output ramp over one hop
+        StftFrame::Gains gains{}, gainGoal{};
+        int rampRemaining = 0;
+        bool snapGains = true;      // next process() starts without a ramp
         bool compWasOn = false;
 
         SpectrumFeed spectrumFeed;

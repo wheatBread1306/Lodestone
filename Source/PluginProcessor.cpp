@@ -106,9 +106,29 @@ void KeySnapAudioProcessor::handleMidi(const juce::MidiMessage& message) noexcep
 
 void KeySnapAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
-    const juce::ScopedNoDenormals noDenormals;
     engine.setSettings(readSettings());
+    process(buffer, midi);
+}
 
+// Latency-matched dry signal. Rings and notes keep running so switching stays in sync.
+void KeySnapAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    auto settings = readSettings();
+    settings.mix = 0.0f;
+    settings.outputDb = 0.0f;
+    engine.setSettings(settings);
+    process(buffer, midi);
+}
+
+KeySnap::NoteMask KeySnapAudioProcessor::targetMask() const noexcept
+{
+    const auto settings = readSettings();
+    return settings.mode == KeySnap::TargetMode::key ? settings.keyMask : engine.heldMask();
+}
+
+void KeySnapAudioProcessor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept
+{
+    const juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     auto main = getBusBuffer(buffer, true, 0);
     const auto sidechain = getBusBuffer(buffer, true, 1);
@@ -139,7 +159,8 @@ void KeySnapAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         const int next = std::clamp(metadata.samplePosition, position, numSamples);
         processRange(position, next);
         position = next;
-        handleMidi(metadata.getMessage());
+        if (metadata.numBytes <= 3)     // getMessage allocates for longer messages
+            handleMidi(metadata.getMessage());
     }
     processRange(position, numSamples);
     midi.clear();

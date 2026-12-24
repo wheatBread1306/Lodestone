@@ -26,6 +26,41 @@ void KeySnapAudioProcessorEditor::Look::drawCornerResizer(juce::Graphics& g, con
         g.fillRect(w - i * step, h - (4 - i) * step, std::max(1, step / 2), (4 - i) * step - step / 2);
 }
 
+void KeySnapAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool, bool,
+                                                          const bool isHighlighted, const bool isTicked, bool,
+                                                          const juce::String& text, const juce::String&,
+                                                          const juce::Drawable*, const juce::Colour*)
+{
+    if (isHighlighted)
+    {
+        g.setColour(findColour(juce::PopupMenu::highlightedBackgroundColourId));
+        g.fillRect(area);
+    }
+    g.setColour(findColour(isHighlighted ? juce::PopupMenu::highlightedTextColourId : juce::PopupMenu::textColourId));
+
+    auto r = area;
+    const auto mark = r.removeFromLeft(area.getHeight());
+    const int size = std::max(2, area.getHeight() / 4);
+    if (isTicked)
+        g.fillRect(mark.withSizeKeepingCentre(size, size));
+    g.setFont(Gui::font(static_cast<float>(area.getHeight()) * 0.55f, 1.0f));
+    g.drawText(text, r, juce::Justification::centredLeft, false);
+}
+
+void KeySnapAudioProcessorEditor::Look::drawPopupMenuUpDownArrow(juce::Graphics& g, const int width, const int height,
+                                                                 const bool isScrollUpArrow)
+{
+    g.fillAll(findColour(juce::PopupMenu::backgroundColourId));
+    g.setColour(Gui::Colours::textDim);
+    const int step = std::max(1, height / 8);
+    const int left = width / 2 - step * 3, top = height / 2 - step * 3 / 2;
+    for (int i = 0; i < 3; ++i)
+    {
+        const int inset = isScrollUpArrow ? 2 - i : i;
+        g.fillRect(left + inset * step, top + i * step, step * (6 - 2 * inset), step);
+    }
+}
+
 KeySnapAudioProcessorEditor::KeySnapAudioProcessorEditor(KeySnapAudioProcessor& p)
     : AudioProcessorEditor(p),
       mode(getChoice(p, Parameters::MODE_ID)),

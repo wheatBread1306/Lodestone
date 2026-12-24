@@ -85,7 +85,7 @@ else()
     set(KEYSNAP_WARNING_OPTIONS -Wall -Wextra -Werror)
 endif()
 set_source_files_properties(${KEYSNAP_DSP_SOURCES} ${KEYSNAP_PLUGIN_SOURCES} Tests/DspApi.cpp
-        PROPERTIES COMPILE_OPTIONS "${KEYSNAP_WARNING_OPTIONS}")
+        Tests/PluginApi.cpp PROPERTIES COMPILE_OPTIONS "${KEYSNAP_WARNING_OPTIONS}")
 
 if(KEYSNAP_BUILD_TESTS)
     add_library(KeySnapDsp SHARED Tests/DspApi.cpp ${KEYSNAP_DSP_SOURCES})
@@ -130,3 +130,11 @@ target_link_libraries(KeySnap PRIVATE
         juce::juce_gui_extra
         juce_webgpu::juce_webgpu
 )
+
+if(KEYSNAP_BUILD_TESTS)
+    add_library(KeySnapPluginApi SHARED Tests/PluginApi.cpp)
+    target_link_libraries(KeySnapPluginApi PRIVATE KeySnap)
+    target_include_directories(KeySnapPluginApi PRIVATE Source)
+    target_include_directories(KeySnapPluginApi SYSTEM PRIVATE $<TARGET_PROPERTY:KeySnap,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(KeySnapPluginApi PRIVATE $<TARGET_PROPERTY:KeySnap,COMPILE_DEFINITIONS>)
+endif()

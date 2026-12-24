@@ -40,7 +40,7 @@ def _load():
         "ks_reset": (None, [ct.c_void_p]),
         "ks_note_on": (None, [ct.c_void_p, ct.c_int]),
         "ks_note_off": (None, [ct.c_void_p, ct.c_int]),
-        "ks_current_mask": (ct.c_int, [ct.c_void_p]),
+        "ks_held_mask": (ct.c_int, [ct.c_void_p]),
         "ks_settings": (None, [ct.c_void_p, ct.POINTER(Settings)]),
         "ks_process": (None, [ct.c_void_p, FP, FP, FP, FP, ct.c_int]),
         "ks_feed_active": (None, [ct.c_void_p, ct.c_int]),

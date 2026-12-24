@@ -14,7 +14,9 @@ public:
     void releaseResources() override {}
     void reset() override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     using juce::AudioProcessor::processBlock;
+    using juce::AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -35,7 +37,7 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     [[nodiscard]] KeySnap::SpectrumFeed& spectrumFeed() noexcept { return engine.feed(); }
-    [[nodiscard]] KeySnap::NoteMask targetMask() const noexcept { return engine.currentMask(); }
+    [[nodiscard]] KeySnap::NoteMask targetMask() const noexcept;
 
     juce::AudioProcessorValueTreeState apvts{*this, nullptr, "KeySnap", Parameters::createParameterLayout()};
 
@@ -53,6 +55,7 @@ private:
     };
 
     [[nodiscard]] KeySnap::KeySnapEngine::Settings readSettings() const noexcept;
+    void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     RawParameters raw{apvts};

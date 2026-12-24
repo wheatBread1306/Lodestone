@@ -141,7 +141,51 @@ class SnapTest(unittest.TestCase):
         self.assertLess(m[np.abs(f - note_to_hz(73)) < 2].max(), 0.01)
 
 
+class NoteTimingTest(unittest.TestCase):
+    def test_first_note_after_rest_is_not_late(self):
+        x = stereo(sine(note_to_hz(61), 48000, 1.5, 0.5))
+        outputs = []
+        for before in ((), (64,)):
+            with Engine(48000, mode=MIDI, amount=1.0) as e:
+                for n in before:
+                    e.note_on(n)
+                head = e.process(x[:, :20480])
+                e.note_on(60)
+                outputs.append(np.concatenate([head, e.process(x[:, 20480:])], axis=1)[0])
+        np.testing.assert_allclose(outputs[0], outputs[1], atol=1e-3)
+        delayed = np.concatenate([np.zeros(4096, np.float32), x[0, :-4096]])
+        first = int(np.argmax(np.abs(outputs[0] - delayed) > 1e-3)) - 4096 - 20480     # input time since the note-on
+        self.assertLess(abs(first), 1024)
+
+
+class GainTest(unittest.TestCase):
+    def test_changes_are_smooth_for_any_block_size(self):
+        x = np.full((2, 24000), 0.5, np.float32)
+        for block in (1, 7, 441, 480, 1021, 4096):
+            with Engine(48000) as e, self.subTest(block=block):
+                e.process(x[:, :12000 + block], block=block)
+                e.set(outputDb=-24.0)
+                y = e.process(x, block=block)[0]
+                self.assertLess(np.abs(np.diff(y)).max(), 0.001)
+                self.assertAlmostEqual(y[-1], 0.5 * 10 ** (-24 / 20), delta=1e-4)
+
+
 class GateTest(unittest.TestCase):
+    def test_closing_time_constant(self):
+        """20 ms time constant: exp(-21.33 / 20) per hop."""
+        k, rate = 100, 48000
+        x = stereo(sine(k * rate / 4096, rate, 1, 0.5))
+        with Engine(rate) as e:
+            lib.ks_feed_active(e.handle, 1)
+            e.process(x[:, :20480])
+            e.set(gateDb=-1.0)
+            gains = []
+            for i in range(3):
+                e.process(x[:, 20480 + 1024 * i:20480 + 1024 * (i + 1)])
+                gains.append(e.feed(GATE_GAIN)[k])
+        for i, gain in enumerate(gains, 1):
+            self.assertAlmostEqual(gain, np.exp(-i * 1024 / 48000 / 0.02), delta=0.01)
+
     def test_removes_quiet_bins_only(self):
         rate = 48000
         loud, quiet = sine(1000, rate, 2, 0.5), sine(5000, rate, 2, 0.001)
@@ -206,6 +250,19 @@ class CompressorTest(unittest.TestCase):
         self.assertLess(gain_after(0.15, compAttackMs=1.0), gain_after(0.15, compAttackMs=200.0))
 
 
+    def test_release_time(self):
+        f = self.BIN * self.RATE / 4096
+        x = stereo(np.concatenate([sine(f, self.RATE, 1, 1.0), np.zeros(self.RATE // 2, np.float32)]))
+        gains = []
+        for release in (20.0, 1000.0):
+            with Engine(self.RATE, compOn=1, compThresholdDb=-40.0, compRatio=20.0, compReleaseMs=release) as e:
+                lib.ks_feed_active(e.handle, 1)
+                e.process(x)
+                gains.append(e.feed(COMP_GAIN)[self.BIN])
+        self.assertGreater(gains[0], 0.99)
+        self.assertLess(gains[1], 0.1)
+
+
 class SaturatorTest(unittest.TestCase):
     def test_curve(self):
         rate, k = 48000, 100
@@ -237,6 +294,15 @@ class RangeTest(unittest.TestCase):
             f, m = spectrum(e.process(x)[0, 20000:], rate)
         self.assertGreater(m[np.abs(f - note_to_hz(61)) < 1].max(), 0.29)
         self.assertGreater(m[np.abs(f - note_to_hz(96)) < 1].max(), 0.27)
+
+
+    def test_edges_use_the_peak_frequency(self):
+        for low, high, frequency, moves in ((20.0, 1000.0, 1004.0, False), (20.0, 1000.0, 998.0, True),
+                                            (1000.0, 20000.0, 996.0, False), (1000.0, 20000.0, 1002.0, True)):
+            with Engine(48000, amount=1.0, lowHz=low, highHz=high) as e, self.subTest(low=low, f=frequency):
+                y = e.process(stereo(sine(frequency, 48000, 2, 0.5)))[0, 20000:]
+                expected = note_to_hz(83) if moves else frequency
+                self.assertLess(abs(cents(peak(y, 48000)[0], expected)), 1.0)
 
 
 class NonFiniteTest(unittest.TestCase):
