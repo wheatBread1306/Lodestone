@@ -1,0 +1,62 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "DSP/KeySnapEngine.h"
+#include "Parameters/PluginParameters.h"
+
+class KeySnapAudioProcessor final : public juce::AudioProcessor
+{
+public:
+    KeySnapAudioProcessor();
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    void reset() override;
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    using juce::AudioProcessor::processBlock;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return JucePlugin_Name; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override;
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
+    [[nodiscard]] KeySnap::SpectrumFeed& spectrumFeed() noexcept { return engine.feed(); }
+    [[nodiscard]] KeySnap::NoteMask targetMask() const noexcept { return engine.currentMask(); }
+
+    juce::AudioProcessorValueTreeState apvts{*this, nullptr, "KeySnap", Parameters::createParameterLayout()};
+
+protected:
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+
+private:
+    struct RawParameters final
+    {
+        explicit RawParameters(const juce::AudioProcessorValueTreeState& state);
+
+        const std::atomic<float> &mode, &root, &scale, &rangeLow, &rangeHigh, &amount, &gateThreshold,
+                                 &compOn, &compSidechain, &compThreshold, &compRatio, &compAttack, &compRelease,
+                                 &compMakeup, &satOn, &satDrive, &mix, &output;
+    };
+
+    [[nodiscard]] KeySnap::KeySnapEngine::Settings readSettings() const noexcept;
+    void handleMidi(const juce::MidiMessage& message) noexcept;
+
+    RawParameters raw{apvts};
+    KeySnap::KeySnapEngine engine;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeySnapAudioProcessor)
+};

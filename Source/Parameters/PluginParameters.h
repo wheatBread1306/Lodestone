@@ -1,0 +1,115 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "../Util/ApproxMath.h"
+
+#include <algorithm>
+#include <memory>
+
+// IDs are saved: do not change
+namespace Parameters
+{
+    inline constexpr auto MODE_ID = "mode";
+    inline constexpr auto ROOT_ID = "root";
+    inline constexpr auto SCALE_ID = "scale";
+    inline constexpr auto RANGE_LOW_ID = "rangeLow";
+    inline constexpr auto RANGE_HIGH_ID = "rangeHigh";
+    inline constexpr auto AMOUNT_ID = "amount";
+    inline constexpr auto GATE_THRESHOLD_ID = "gateThreshold";
+    inline constexpr auto COMP_ON_ID = "compOn";
+    inline constexpr auto COMP_SIDECHAIN_ID = "compSidechain";
+    inline constexpr auto COMP_THRESHOLD_ID = "compThreshold";
+    inline constexpr auto COMP_RATIO_ID = "compRatio";
+    inline constexpr auto COMP_ATTACK_ID = "compAttack";
+    inline constexpr auto COMP_RELEASE_ID = "compRelease";
+    inline constexpr auto COMP_MAKEUP_ID = "compMakeup";
+    inline constexpr auto SAT_ON_ID = "satOn";
+    inline constexpr auto SAT_DRIVE_ID = "satDrive";
+    inline constexpr auto MIX_ID = "mix";
+    inline constexpr auto OUTPUT_ID = "output";
+
+    // Logarithmic. Custom conversions because JUCE's skew uses std::pow / std::log.
+    [[nodiscard]] inline juce::NormalisableRange<float> logRange(const float low, const float high)
+    {
+        return {
+            low, high,
+            [](const float start, const float end, const float proportion)
+            {
+                const float v = start * ApproxMath::precise_exp2(proportion * ApproxMath::precise_log2(end / start));
+                return std::clamp(v, start, end);
+            },
+            [](const float start, const float end, const float value)
+            {
+                const float v = std::clamp(value, start, end);
+                return std::clamp(ApproxMath::precise_log2(v / start) / ApproxMath::precise_log2(end / start),
+                                  0.0f, 1.0f);
+            },
+            [](const float start, const float end, const float value) { return std::clamp(value, start, end); }
+        };
+    }
+
+    struct FloatSpec final
+    {
+        const char* id;
+        const char* name;
+        juce::NormalisableRange<float> range;
+        float defaultValue;
+        const char* unit;
+        int decimals;
+    };
+
+    [[nodiscard]] inline std::unique_ptr<juce::AudioParameterFloat> makeFloat(const FloatSpec& spec)
+    {
+        return std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{spec.id, 1}, spec.name, spec.range, spec.defaultValue,
+            juce::AudioParameterFloatAttributes()
+            .withLabel(spec.unit)
+            .withStringFromValueFunction([decimals = spec.decimals](const float v, int)
+            {
+                return juce::String(v, decimals);
+            })
+            .withValueFromStringFunction([](const juce::String& text) { return text.getFloatValue(); }));
+    }
+
+    [[nodiscard]] inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
+    {
+        using Range = juce::NormalisableRange<float>;
+        using Choice = juce::AudioParameterChoice;
+        using Bool = juce::AudioParameterBool;
+        const auto pid = [](const char* id) { return juce::ParameterID{id, 1}; };
+
+        juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+        // Saved by index: append only. Matches KeySnap::TargetMode and KeySnap::Scale.
+        layout.add(std::make_unique<Choice>(pid(MODE_ID), "Mode", juce::StringArray{"Key", "MIDI"}, 0));
+        layout.add(std::make_unique<Choice>(
+            pid(ROOT_ID), "Root",
+            juce::StringArray{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}, 0));
+        layout.add(std::make_unique<Choice>(
+            pid(SCALE_ID), "Scale",
+            juce::StringArray{
+                "Major", "Minor", "Harmonic Minor", "Major Pentatonic", "Minor Pentatonic", "Chromatic"
+            }, 0));
+
+        layout.add(makeFloat({RANGE_LOW_ID, "Low", logRange(20.0f, 20000.0f), 20.0f, "Hz", 0}));
+        layout.add(makeFloat({RANGE_HIGH_ID, "High", logRange(20.0f, 20000.0f), 20000.0f, "Hz", 0}));
+        layout.add(makeFloat({AMOUNT_ID, "Amount", Range{0.0f, 100.0f}, 100.0f, "%", 0}));
+        layout.add(makeFloat({GATE_THRESHOLD_ID, "Gate Threshold", Range{-120.0f, 0.0f}, -120.0f, "dB", 1}));
+
+        layout.add(std::make_unique<Bool>(pid(COMP_ON_ID), "Comp", false));
+        layout.add(std::make_unique<Bool>(pid(COMP_SIDECHAIN_ID), "Comp Sidechain", false));
+        layout.add(makeFloat({COMP_THRESHOLD_ID, "Comp Threshold", Range{-80.0f, 0.0f}, 0.0f, "dB", 1}));
+        layout.add(makeFloat({COMP_RATIO_ID, "Comp Ratio", logRange(1.0f, 20.0f), 4.0f, ":1", 1}));
+        layout.add(makeFloat({COMP_ATTACK_ID, "Comp Attack", logRange(1.0f, 200.0f), 20.0f, "ms", 1}));
+        layout.add(makeFloat({COMP_RELEASE_ID, "Comp Release", logRange(10.0f, 1000.0f), 150.0f, "ms", 0}));
+        layout.add(makeFloat({COMP_MAKEUP_ID, "Comp Makeup", Range{0.0f, 24.0f}, 0.0f, "dB", 1}));
+
+        layout.add(std::make_unique<Bool>(pid(SAT_ON_ID), "Saturator", false));
+        layout.add(makeFloat({SAT_DRIVE_ID, "Drive", Range{0.0f, 24.0f}, 0.0f, "dB", 1}));
+
+        layout.add(makeFloat({MIX_ID, "Mix", Range{0.0f, 100.0f}, 100.0f, "%", 0}));
+        layout.add(makeFloat({OUTPUT_ID, "Output", Range{-24.0f, 12.0f}, 0.0f, "dB", 1}));
+        return layout;
+    }
+}

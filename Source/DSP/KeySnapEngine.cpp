@@ -1,0 +1,169 @@
+#include "KeySnapEngine.h"
+
+#include "../Util/ApproxMath.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace KeySnap
+{
+    namespace
+    {
+        void writeMagnitudes(const ChannelSpectra& spectra, const size_t channels, const int bins,
+                             BinArray& dest) noexcept
+        {
+            const float* const __restrict lr = spectra[0].re.data();
+            const float* const __restrict li = spectra[0].im.data();
+            const float* const __restrict rr = spectra[channels - 1].re.data();
+            const float* const __restrict ri = spectra[channels - 1].im.data();
+            float* const __restrict out = dest.data();
+            for (int i = 0; i < bins; ++i)
+                out[i] = std::sqrt(std::max(lr[i] * lr[i] + li[i] * li[i], rr[i] * rr[i] + ri[i] * ri[i]));
+        }
+
+        void writeMinimum(const BinArray& a, const BinArray& b, const int bins, BinArray& dest) noexcept
+        {
+            const float* const __restrict x = a.data();
+            const float* const __restrict y = b.data();
+            float* const __restrict out = dest.data();
+            for (int i = 0; i < bins; ++i)
+                out[i] = std::min(x[i], y[i]);
+        }
+    }
+
+    void KeySnapEngine::prepare(const double sampleRate, const int numChannels) noexcept
+    {
+        layout = FftLayout::forSampleRate(sampleRate);
+        channels = static_cast<size_t>(std::clamp(numChannels, 1, maxChannels));
+        stft.prepare(layout, static_cast<int>(channels));
+        for (size_t c = 0; c < channels; ++c)
+        {
+            snappers[c].prepare(layout);
+            gates[c].prepare(layout);
+            compressors[c].prepare(layout);
+        }
+        reset();
+    }
+
+    void KeySnapEngine::flush() noexcept
+    {
+        stft.reset();
+        for (size_t c = 0; c < channels; ++c)
+        {
+            snappers[c].reset();
+            gates[c].reset();
+            compressors[c].reset();
+        }
+        snapGains = true;
+        compWasOn = false;
+    }
+
+    void KeySnapEngine::reset() noexcept
+    {
+        flush();
+        noteTarget.allNotesOff();
+        heldHistory.fill(0);
+    }
+
+    BinRange KeySnapEngine::currentRange() const noexcept
+    {
+        const float low = std::min(settings.lowHz, settings.highHz) / layout.binHz;
+        const float high = std::max(settings.lowHz, settings.highHz) / layout.binHz;
+        const int bins = layout.bins();
+        const int begin = std::clamp(static_cast<int>(std::ceil(low)), 0, bins);
+        const int end = std::clamp(static_cast<int>(std::floor(high)) + 1, begin, bins);
+        return {begin, end};
+    }
+
+    StftFrame::Gains KeySnapEngine::targetGains() const noexcept
+    {
+        const float output = ApproxMath::fastDecibelsToGain(settings.outputDb);
+        return {.wet = output * settings.mix, .dry = output * (1.0f - settings.mix)};
+    }
+
+    void KeySnapEngine::process(const Block& block) noexcept
+    {
+        const bool sidechainConnected = block.sidechain[0] != nullptr;
+        const StftFrame::Gains target = targetGains();
+
+        for (int offset = 0; offset < block.numSamples;)
+        {
+            StftFrame::Io io;
+            io.numSamples = std::min(block.numSamples - offset, stft.samplesUntilFrame());
+            for (size_t c = 0; c < channels; ++c)
+            {
+                io.host[c] = block.main[c] + offset;
+                io.sidechain[c] = sidechainConnected ? block.sidechain[c] + offset : nullptr;
+            }
+            io.from = snapGains ? target : gains;
+            io.to = target;
+            gains = target;
+            snapGains = false;
+
+            if (stft.exchange(io))
+                processFrame(sidechainConnected);
+            offset += io.numSamples;
+        }
+
+        displayMask.store(settings.mode == TargetMode::key ? settings.keyMask : noteTarget.heldMask(),
+                          std::memory_order_relaxed);
+    }
+
+    void KeySnapEngine::processFrame(const bool sidechainConnected) noexcept
+    {
+        const int bins = layout.bins();
+        const BinRange range = currentRange();
+        stft.analyseMain(mainSpectra);
+
+        const bool showing = spectrumFeed.isActive();
+        if (showing)
+            writeMagnitudes(mainSpectra, channels, bins, spectrumFeed.writeBuffer().input);
+
+        const NoteMask held = heldHistory[0];
+        heldHistory[0] = heldHistory[1];
+        heldHistory[1] = noteTarget.heldMask();
+        const PitchSnapper::Settings snap{
+            .mask = settings.mode == TargetMode::key ? settings.keyMask : held,
+            .amount = settings.amount,
+            .range = range
+        };
+
+        const bool useSidechain = settings.compOn && settings.compSidechain && sidechainConnected;
+        if (useSidechain)
+            stft.analyseSidechain(sidechainSpectra);
+
+        for (size_t c = 0; c < channels; ++c)
+        {
+            Spectrum& spectrum = mainSpectra[c];
+            gates[c].process(spectrum, settings.gateDb, range);
+            snappers[c].process(spectrum, snap);
+            if (settings.compOn)
+            {
+                if (!compWasOn)
+                    compressors[c].reset();
+                compressors[c].process(spectrum, useSidechain ? sidechainSpectra[c] : spectrum, settings.comp, range);
+            }
+            if (settings.satOn)
+                BinSaturator::process(spectrum, settings.driveDb, range);
+        }
+        compWasOn = settings.compOn;
+
+        if (showing)
+        {
+            SpectrumFrame& frame = spectrumFeed.writeBuffer();
+            writeMagnitudes(mainSpectra, channels, bins, frame.output);
+            writeMinimum(gates[0].gains(), gates[channels - 1].gains(), bins, frame.gateGain);
+            if (settings.compOn)
+                writeMinimum(compressors[0].gains(), compressors[channels - 1].gains(), bins, frame.compGain);
+            else
+                frame.compGain.v.fill(1.0f);
+            if (useSidechain)
+                writeMagnitudes(sidechainSpectra, channels, bins, frame.sidechain);
+            frame.sidechainActive = useSidechain;
+            frame.layout = layout;
+            spectrumFeed.publish();
+        }
+
+        stft.synthesise(mainSpectra);
+    }
+}

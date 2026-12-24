@@ -1,0 +1,276 @@
+"""DSP tests. Run python Tests/build.py --dsp-only first.
+
+python -m unittest discover -s Tests -v
+"""
+import unittest
+
+import numpy as np
+
+from keysnap import *
+
+RATES = {44100: 4096, 48000: 4096, 88200: 8192, 96000: 8192, 176400: 16384, 192000: 16384}
+NULL_LIMIT = 1e-6       # agreed limit: do not loosen
+
+
+def db(x):
+    return 20 * np.log10(np.maximum(x, 1e-30))
+
+
+class FftTest(unittest.TestCase):
+    def test_matches_numpy(self):
+        rng = np.random.default_rng(1)
+        for order in (12, 13, 14):
+            n = 1 << order
+            x = rng.uniform(-1, 1, n) + 1j * rng.uniform(-1, 1, n)
+            for inverse in (0, 1):
+                re, im = x.real.astype(np.float32), x.imag.astype(np.float32)
+                expected = np.fft.ifft(re + 1j * im) * n if inverse else np.fft.fft(re + 1j * im)
+                lib.ks_fft(pointer(re), pointer(im), order, inverse)
+                error = np.sqrt(np.mean(np.abs(re + 1j * im - expected) ** 2) / np.mean(np.abs(expected) ** 2))
+                with self.subTest(order=order, inverse=inverse):
+                    self.assertLess(error, 1e-6)
+
+
+class NullTest(unittest.TestCase):
+
+    def check(self, x, rate, block, **settings):
+        with Engine(rate, x.shape[0], **settings) as e:
+            self.assertEqual(e.latency, RATES[rate])
+            y = e.process(x, block=block)
+            n = e.latency
+        self.assertEqual(np.abs(y[:, :n]).max(), 0.0)
+        return float(np.abs(y[:, n:] - x[:, :-n]).max())
+
+    def test_null(self):
+        rng = np.random.default_rng(2)
+        worst = 0.0
+        for rate, size in RATES.items():
+            length = size * 4
+            impulse = np.zeros((2, length), np.float32)
+            impulse[0, size // 3], impulse[1, size + 17] = 1.0, -1.0
+            signals = {
+                "sine": np.stack([sine(997, rate, 1)[:length], sine(3001, rate, 1)[:length]]),
+                "noise": rng.uniform(-1, 1, (2, length)).astype(np.float32),
+                "impulse": impulse,
+            }
+            for name, x in signals.items():
+                for block in (1, 64, 1000, 4096):
+                    for channels in (1, 2):
+                        for mode in (dict(amount=0.0), dict(mode=MIDI, amount=1.0)):
+                            with self.subTest(rate=rate, signal=name, block=block, channels=channels, **mode):
+                                error = self.check(x[:channels], rate, block, **mode)
+                                worst = max(worst, error)
+                                self.assertLessEqual(error, NULL_LIMIT)
+        print(f"\n  null test: largest difference {worst:.3g} ({db(worst):.1f} dB)")
+
+    def test_dry_is_exact(self):
+        x = np.random.default_rng(3).uniform(-1, 1, (2, 20000)).astype(np.float32)
+        with Engine(48000, mix=0.0, amount=1.0) as e:
+            y = e.process(x, block=333)
+            np.testing.assert_array_equal(y[:, e.latency:], x[:, :-e.latency])
+
+
+class NoteTest(unittest.TestCase):
+    def test_scale_masks(self):
+        intervals = {MAJOR: [0, 2, 4, 5, 7, 9, 11], MINOR: [0, 2, 3, 5, 7, 8, 10], HARMONIC_MINOR: [0, 2, 3, 5, 7, 8, 11],
+                     MAJOR_PENTATONIC: [0, 2, 4, 7, 9], MINOR_PENTATONIC: [0, 3, 5, 7, 10], CHROMATIC: range(12)}
+        for scale, notes in intervals.items():
+            for root in range(12):
+                self.assertEqual(lib.ks_scale_mask(root, scale), sum(1 << (n + root) % 12 for n in notes))
+
+    def test_correction(self):
+        major, ceg = lib.ks_scale_mask(0, MAJOR), 0b10010001
+        for note, mask, expected in [
+            (60.0, major, 0.0), (60.3, major, -0.3), (59.8, major, 0.2),
+            (61.0, major, -1.0), (61.02, major, -1.02), (61.2, major, 0.8),   # ties go down
+            (62.0, ceg, 0.0), (61.0, ceg, -1.0), (63.0, ceg, 1.0), (62.5, ceg, 0.0),
+            (71.0, ceg, 1.0), (60.0, 0, 0.0)]:
+            with self.subTest(note=note, mask=mask):
+                self.assertAlmostEqual(lib.ks_correction(note, mask), expected, places=4)
+
+
+class SnapTest(unittest.TestCase):
+    def snapped(self, note, rate=48000, seconds=2.5, notes=(), **settings):
+        with Engine(rate, **{"amount": 1.0, **settings}) as e:
+            for n in notes:
+                e.note_on(n)
+            y = e.process(stereo(sine(note_to_hz(note), rate, seconds, 0.5)))
+            return y[0, e.latency * 3:]
+
+    def check(self, y, rate, note, tolerance_cents=1.0):
+        frequency, amplitude = peak(y, rate)
+        self.assertLess(abs(cents(frequency, note_to_hz(note))), tolerance_cents)
+        self.assertLess(abs(db(amplitude / 0.5)), 0.5)
+        f, m = spectrum(y, rate)
+        side = m[np.abs(f - frequency) > 8.0].max() / amplitude
+        return db(side)
+
+    def test_single_tones(self):
+        worst = -200.0
+        for rate in (44100, 48000, 96000, 192000):
+            for source, target in [(61, 60), (61.3, 62), (69.39, 69), (49, 48), (85, 84), (97, 96), (64.4, 64)]:
+                with self.subTest(rate=rate, source=source):
+                    worst = max(worst, self.check(self.snapped(source, rate), rate, target))
+        print(f"\n  snap: loudest sideband {worst:.1f} dB")
+        self.assertLess(worst, -40.0)
+
+    def test_amount_is_partial(self):
+        self.check(self.snapped(61, amount=0.5), 48000, 60.5)
+
+    def test_midi_targets(self):
+        self.check(self.snapped(61, mode=MIDI, notes=(48, 64)), 48000, 60)
+        self.check(self.snapped(62, mode=MIDI, notes=(48, 64)), 48000, 62)     # no target within 1 semitone
+
+    def test_released_note_passes_through(self):
+        with Engine(48000, mode=MIDI, amount=1.0) as e:
+            e.note_on(60), e.note_on(60), e.note_off(60)
+            self.assertEqual(peak(e.process(stereo(sine(note_to_hz(61), 48000, 2)))[0, 30000:], 48000)[0].round(0),
+                             round(note_to_hz(60)))
+            e.note_off(60)
+            y = e.process(stereo(sine(note_to_hz(61), 48000, 2)))[0, 30000:]
+            self.assertLess(abs(cents(peak(y, 48000)[0], note_to_hz(61))), 1.0)
+
+    def test_two_tones_move_independently(self):
+        rate = 48000
+        x = sine(note_to_hz(73), rate, 2.5, 0.3) + sine(note_to_hz(88), rate, 2.5, 0.3)
+        with Engine(rate, amount=1.0) as e:
+            y = e.process(stereo(x))[0, 20000:]
+        f, m = spectrum(y, rate)
+        for note in (72, 88):
+            self.assertGreater(m[np.abs(f - note_to_hz(note)) < 2].max(), 0.25)
+        self.assertLess(m[np.abs(f - note_to_hz(73)) < 2].max(), 0.01)
+
+
+class GateTest(unittest.TestCase):
+    def test_removes_quiet_bins_only(self):
+        rate = 48000
+        loud, quiet = sine(1000, rate, 2, 0.5), sine(5000, rate, 2, 0.001)
+        with Engine(rate, gateDb=-40.0) as e:
+            f, m = spectrum(e.process(stereo(loud + quiet))[0, 40000:], rate)
+        self.assertAlmostEqual(db(m[np.abs(f - 1000) < 5].max()), db(0.5), delta=0.1)
+        self.assertLess(db(m[np.abs(f - 5000) < 50].max()), -110)
+
+
+class CompressorTest(unittest.TestCase):
+    RATE, BIN = 48000, 100
+
+    def level(self, input_db, sidechain_db=None, seconds=3, **settings):
+        f = self.BIN * self.RATE / 4096         # bin centre: amplitude = detected level
+        x = stereo(sine(f, self.RATE, seconds, 10 ** (input_db / 20)))
+        s = None if sidechain_db is None else stereo(sine(f, self.RATE, seconds, 10 ** (sidechain_db / 20)))
+        with Engine(self.RATE, compOn=1, **settings) as e:
+            return db(peak(e.process(x, s)[0, -40000:], self.RATE)[1])
+
+    @staticmethod
+    def curve(x, threshold, ratio):
+        over = 0 if x - threshold < -3 else (x - threshold + 3) ** 2 / 12 if x - threshold <= 3 else x - threshold
+        return -(1 - 1 / ratio) * over
+
+    def detector_curve(self, x, threshold, ratio):
+        """The neighbours (-6 dB) are compressed separately; the peak is the sum of 3 bins."""
+        center = 10 ** (self.curve(x, threshold, ratio) / 20)
+        side = 10 ** (self.curve(x - 6.0206, threshold, ratio) / 20)
+        return center, side
+
+    def test_static_curve_per_bin(self):
+        for x in (-50, -33, -30, -27, -20, -10, 0):
+            for ratio in (2.0, 4.0, 20.0):
+                f = self.BIN * self.RATE / 4096
+                with Engine(self.RATE, compOn=1, compThresholdDb=-30.0, compRatio=ratio) as e, \
+                        self.subTest(x=x, ratio=ratio):
+                    lib.ks_feed_active(e.handle, 1)
+                    e.process(stereo(sine(f, self.RATE, 2, 10 ** (x / 20))))
+                    gain = e.feed(COMP_GAIN)
+                    center, side = self.detector_curve(x, -30.0, ratio)
+                    self.assertAlmostEqual(db(gain[self.BIN]), db(center), delta=0.05)
+                    self.assertAlmostEqual(db(gain[self.BIN + 1]), db(side), delta=0.05)
+
+    def test_makeup(self):
+        self.assertAlmostEqual(self.level(-40, compThresholdDb=0.0, compMakeupDb=12.0), -28, delta=0.05)
+
+    def test_sidechain(self):
+        settings = dict(compSidechain=1, compThresholdDb=-30.0, compRatio=20.0)
+        self.assertLess(self.level(-40, 0, **settings), -60)
+        self.assertAlmostEqual(self.level(-10, -80, **settings), -10, delta=0.05)
+        # falls back to the main input
+        self.assertAlmostEqual(self.level(-10, None, **settings),
+                               self.level(-10, None, **{**settings, "compSidechain": 0}), delta=1e-3)
+
+    def test_attack_and_release_direction(self):
+        f = self.BIN * self.RATE / 4096
+        def gain_after(seconds, **times):
+            with Engine(self.RATE, compOn=1, compThresholdDb=-40.0, compRatio=20.0, **times) as e:
+                lib.ks_feed_active(e.handle, 1)
+                e.process(stereo(sine(f, self.RATE, seconds)))
+                return e.feed(COMP_GAIN)[self.BIN]
+        self.assertLess(gain_after(0.15, compAttackMs=1.0), gain_after(0.15, compAttackMs=200.0))
+
+
+class SaturatorTest(unittest.TestCase):
+    def test_curve(self):
+        rate, k = 48000, 100
+        for x in (0.01, 0.1, 1.0):
+            for drive in (0.0, 12.0, 24.0):
+                d = 10 ** (drive / 20)
+                with Engine(rate, satOn=1, driveDb=drive) as e, self.subTest(x=x, drive=drive):
+                    lib.ks_feed_active(e.handle, 1)
+                    e.process(stereo(sine(k * rate / 4096, rate, 1, x)))
+                    self.assertAlmostEqual(e.feed(OUTPUT)[k], d * x / (1 + d * x), delta=1e-4)
+
+
+class RangeTest(unittest.TestCase):
+    def test_outside_is_untouched(self):
+        rate = 48000
+        outside = stereo(sine(note_to_hz(49), rate, 2, 0.5))        # C#3 = 139 Hz
+        active = dict(amount=1.0, gateDb=-6.0, compOn=1, compThresholdDb=-60.0, satOn=1, driveDb=12.0)
+        for low, high in ((2000.0, 8000.0), (8000.0, 2000.0)):      # either order
+            with Engine(rate, lowHz=low, highHz=high, **active) as e:
+                y = e.process(outside)
+                n = e.latency
+                f, m = spectrum((y[:, n:] - outside[:, :-n])[0], rate)
+                self.assertLess(db(m[f < 1500].max()), -120)
+
+    def test_only_inside_is_processed(self):
+        rate = 48000
+        x = stereo(sine(note_to_hz(61), rate, 2.5, 0.3) + sine(note_to_hz(97), rate, 2.5, 0.3))
+        with Engine(rate, amount=1.0, lowHz=1000.0, highHz=20000.0) as e:
+            f, m = spectrum(e.process(x)[0, 20000:], rate)
+        self.assertGreater(m[np.abs(f - note_to_hz(61)) < 1].max(), 0.29)
+        self.assertGreater(m[np.abs(f - note_to_hz(96)) < 1].max(), 0.27)
+
+
+class NonFiniteTest(unittest.TestCase):
+    def test_detection(self):
+        for value in (np.nan, -np.nan, np.inf, -np.inf):
+            for position in (0, 6, 511):
+                x = np.zeros(512, np.float32)
+                x[position] = value
+                self.assertEqual(lib.ks_has_non_finite(pointer(x), 512), 1)
+        fine = np.array([0, -0.0, np.finfo(np.float32).max, -np.finfo(np.float32).max, 1e-45, 1], np.float32)
+        self.assertEqual(lib.ks_has_non_finite(pointer(fine), len(fine)), 0)
+
+    def test_recovers_after_flush(self):
+        """Same steps as the processor: mute and flush."""
+        rate, block = 48000, 512
+        x = stereo(sine(note_to_hz(61), rate, 3, 0.5))
+        for bad in (np.nan, np.inf):
+            broken = x.copy()
+            broken[0, 20000] = bad
+            with Engine(rate, amount=1.0, mode=MIDI, compOn=1) as e:
+                e.note_on(60)
+                out, trapped = [], 0
+                for start in range(0, broken.shape[1], block):
+                    y = e.process(broken[:, start:start + block], block=block)
+                    if any(lib.ks_has_non_finite(pointer(c), c.size) for c in y):
+                        lib.ks_flush(e.handle)
+                        y[:] = 0
+                        trapped += 1
+                    out.append(y)
+                y = np.concatenate(out, axis=1)
+            self.assertEqual(trapped, 1)
+            self.assertTrue(np.isfinite(y).all())
+            self.assertLess(abs(cents(peak(y[0, 60000:], rate)[0], note_to_hz(60))), 1.0)   # held notes survive
+
+
+if __name__ == "__main__":
+    unittest.main()

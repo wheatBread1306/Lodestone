@@ -1,0 +1,36 @@
+#pragma once
+
+#include "SpectralTypes.h"
+
+namespace KeySnap
+{
+    // Per-bin RMS compressor, one channel, 6 dB knee
+    class BinCompressor final
+    {
+    public:
+        static constexpr float kneeDecibels = 6.0f;
+
+        struct Settings final
+        {
+            float thresholdDb = 0.0f;
+            float ratio = 4.0f;
+            float attackMs = 20.0f;
+            float releaseMs = 150.0f;
+            float makeupDb = 0.0f;
+        };
+
+        void prepare(const FftLayout& newLayout) noexcept;
+        void reset() noexcept;
+
+        // detector: the main spectrum itself or the sidechain. Gain is 1 outside range.
+        void process(Spectrum& spectrum, const Spectrum& detector, const Settings& settings, BinRange range) noexcept;
+
+        // linear, <= 1, without makeup
+        [[nodiscard]] const BinArray& gains() const noexcept { return gain; }
+
+    private:
+        FftLayout layout{};
+        BinArray meanSquare;
+        BinArray gain;
+    };
+}

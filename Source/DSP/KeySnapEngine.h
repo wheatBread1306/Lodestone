@@ -1,0 +1,89 @@
+#pragma once
+
+#include "BinCompressor.h"
+#include "BinSaturator.h"
+#include "NoteTarget.h"
+#include "PitchSnapper.h"
+#include "SpectralGate.h"
+#include "SpectrumFeed.h"
+#include "StftFrame.h"
+
+#include <array>
+#include <atomic>
+
+namespace KeySnap
+{
+    // Whole signal path, JUCE-free. Too large for the stack.
+    class KeySnapEngine final
+    {
+    public:
+        struct Settings final
+        {
+            TargetMode mode = TargetMode::key;
+            NoteMask keyMask = 0;
+            float amount = 1.0f;
+            float lowHz = 20.0f, highHz = 20000.0f;     // either order
+            float gateDb = SpectralGate::offDecibels;
+            bool compOn = false;
+            bool compSidechain = false;
+            BinCompressor::Settings comp{};
+            bool satOn = false;
+            float driveDb = 0.0f;
+            float mix = 1.0f;
+            float outputDb = 0.0f;
+        };
+
+        // Mono uses [0] only. sidechain is nullptr when not connected.
+        struct Block final
+        {
+            std::array<float*, static_cast<size_t>(maxChannels)> main{};
+            std::array<const float*, static_cast<size_t>(maxChannels)> sidechain{};
+            int numSamples = 0;
+        };
+
+        void prepare(double sampleRate, int numChannels) noexcept;
+
+        // Clears signal state, keeps held notes
+        void flush() noexcept;
+
+        // flush() and clears held notes
+        void reset() noexcept;
+
+        void setSettings(const Settings& newSettings) noexcept { settings = newSettings; }
+        void process(const Block& block) noexcept;
+
+        // Call between process() calls, at the event position
+        NoteTarget& notes() noexcept { return noteTarget; }
+
+        SpectrumFeed& feed() noexcept { return spectrumFeed; }
+        [[nodiscard]] const FftLayout& fftLayout() const noexcept { return layout; }
+
+        [[nodiscard]] NoteMask currentMask() const noexcept { return displayMask.load(std::memory_order_relaxed); }
+
+    private:
+        void processFrame(bool sidechainConnected) noexcept;
+        [[nodiscard]] BinRange currentRange() const noexcept;
+        [[nodiscard]] StftFrame::Gains targetGains() const noexcept;
+
+        Settings settings{};
+        FftLayout layout{};
+        size_t channels = static_cast<size_t>(maxChannels);
+
+        StftFrame stft;
+        NoteTarget noteTarget;
+        std::array<PitchSnapper, static_cast<size_t>(maxChannels)> snappers;
+        std::array<SpectralGate, static_cast<size_t>(maxChannels)> gates;
+        std::array<BinCompressor, static_cast<size_t>(maxChannels)> compressors;
+        ChannelSpectra mainSpectra, sidechainSpectra;
+
+        // A frame is centred 2 hops back, so notes are delayed to match
+        std::array<NoteMask, 2> heldHistory{};
+
+        StftFrame::Gains gains{};
+        bool snapGains = true;
+        bool compWasOn = false;
+
+        SpectrumFeed spectrumFeed;
+        std::atomic<NoteMask> displayMask{0};
+    };
+}
