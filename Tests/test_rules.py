@@ -28,6 +28,9 @@ def find(pattern, files):
     return hits
 
 
+UNSUPPORTED = re.compile(r"GpuCanvas\.h:\d+: void \w+\(const juce::Path&, const juce::AffineTransform&\) override \{ jassertfalse; \}")
+
+
 class RulesTest(unittest.TestCase):
     def assertNone(self, hits):
         self.assertEqual(hits, [], "\n" + "\n".join(hits))
@@ -39,7 +42,9 @@ class RulesTest(unittest.TestCase):
         self.assertNone(find(JUCE_MATH, FILES))
 
     def test_no_juce_path(self):
-        self.assertNone(find(r"\bPath\b|PathStrokeType|RoundedRectangle|[a-z]Ellipse\b|strokePath|fillPath", FILES))
+        # GpuCanvas may only declare the overrides JUCE requires
+        self.assertNone([h for h in find(r"\bPath\b|PathStrokeType|RoundedRectangle|[a-z]Ellipse\b|strokePath|fillPath", FILES)
+                        if not UNSUPPORTED.search(h)])
 
     def test_no_isnan(self):
         self.assertNone(find(r"\bis(?:nan|inf|finite|normal)\b", FILES))
@@ -54,6 +59,16 @@ class RulesTest(unittest.TestCase):
         dsp = [p for p in FILES if "DSP" in p.parts]
         self.assertNone(find(r"\bjuce\b|\bnew\b|(?<!= )\bdelete\b|std::vector|make_unique|make_shared|\bmalloc\b|mutex|"
                              r"\bthrow\b|std::function|std::string", dsp))
+
+    def test_shaders_stand_alone(self):
+        shaders = {p.name: p.read_text(encoding="utf-8") for p in (SOURCE / "GUI/Shaders").glob("*.wgsl")}
+        for name, text in shaders.items():
+            with self.subTest(name):
+                self.assertIn("@vertex", text)
+                self.assertIn("@fragment", text)
+        params = [re.search(r"struct Params \{.*?\}", shaders[f"spectrum_{n}.wgsl"], re.S).group() for n in ("columns", "draw")]
+        self.assertEqual(*params)
+        self.assertNone(find(r"@vertex|@fragment", FILES) + [str(p) for p in FILES if "@fragment" in p.read_text(encoding="utf-8")])
 
     def test_checker_catches_violations(self):
         for text in ("std::sin(x)", "std::pow (a, b)", "exp(x)", "std::log10(x)", "::atan2(y, x)", "sinf(x)"):

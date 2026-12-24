@@ -1,10 +1,9 @@
 #pragma once
 
 #include "../PluginProcessor.h"
-#include "SpectrumGpu.h"
+#include "SpectrumScale.h"
 
 #include <array>
-#include <memory>
 #include <vector>
 
 namespace Gui
@@ -89,10 +88,11 @@ namespace Gui
         float dragStartDb = 0.0f;
 
         SpectrumImage fallback;
-        bool fallbackDirty = true;
-        double lastFallbackTime = 0.0;
+        std::uint32_t frameNumber = 0;
+        bool dirty = true;
+        bool paintedByGpu = false;
+        double lastRepaintTime = 0.0;
 
-        std::unique_ptr<SpectrumGpu> gpu;
         juce::VBlankAttachment vblank;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SpectrumView)

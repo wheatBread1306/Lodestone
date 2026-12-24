@@ -34,7 +34,12 @@ set(KEYSNAP_PLUGIN_SOURCES
         Source/PluginEditor.cpp
         Source/GUI/ControlPanel.cpp
         Source/GUI/KeyboardStrip.cpp
-        Source/GUI/SpectrumGpu.cpp
+        Source/GUI/Gpu/GpuAtlas.cpp
+        Source/GUI/Gpu/GpuCanvas.cpp
+        Source/GUI/Gpu/GpuEditorSurface.cpp
+        Source/GUI/Gpu/GpuRenderer.cpp
+        Source/GUI/Gpu/GpuResources.cpp
+        Source/GUI/Gpu/GpuSpectrum.cpp
         Source/GUI/SpectrumView.cpp
 )
 
@@ -123,7 +128,18 @@ target_compile_definitions(KeySnap PUBLIC
         JUCE_USE_CURL=0
         DONT_SET_USING_NAMESPACE_JUCE=1
 )
+juce_add_binary_data(KeySnapShaders
+        HEADER_NAME Shaders.h
+        NAMESPACE Shaders
+        SOURCES
+        Source/GUI/Shaders/blit.wgsl
+        Source/GUI/Shaders/spectrum_columns.wgsl
+        Source/GUI/Shaders/spectrum_draw.wgsl
+        Source/GUI/Shaders/ui.wgsl
+)
+
 target_link_libraries(KeySnap PRIVATE
+        KeySnapShaders
         juce::juce_audio_processors
         juce::juce_audio_utils
         juce::juce_gui_basics

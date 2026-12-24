@@ -90,10 +90,14 @@ KeySnapAudioProcessorEditor::KeySnapAudioProcessorEditor(KeySnapAudioProcessor& 
     setResizeLimits(Gui::baseWidth * 3 / 4, Gui::baseHeight * 3 / 4, Gui::baseWidth * 3, Gui::baseHeight * 3);
     getConstrainer()->setFixedAspectRatio(static_cast<double>(Gui::baseWidth) / Gui::baseHeight);
     setSize(Gui::baseWidth, Gui::baseHeight);
+
+    if (Gpu::EditorSurface::isEnabled())
+        gpuSurface = std::make_unique<Gpu::EditorSurface>(*this);
 }
 
 KeySnapAudioProcessorEditor::~KeySnapAudioProcessorEditor()
 {
+    gpuSurface.reset();
     setLookAndFeel(nullptr);
 }
 

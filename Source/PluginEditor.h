@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GUI/ControlPanel.h"
+#include "GUI/Gpu/GpuEditorSurface.h"
 #include "GUI/KeyboardStrip.h"
 #include "GUI/SpectrumView.h"
 #include "PluginProcessor.h"
@@ -36,6 +37,8 @@ private:
     Gui::SpectrumView spectrum;
     Gui::KeyboardStrip keyboard;
     Gui::ControlPanel controls;
+
+    std::unique_ptr<Gpu::EditorSurface> gpuSurface;     // destroyed first
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeySnapAudioProcessorEditor)
 };

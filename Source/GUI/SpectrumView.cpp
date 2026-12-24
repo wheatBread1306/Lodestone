@@ -1,4 +1,5 @@
 #include "SpectrumView.h"
+#include "Gpu/GpuCanvas.h"
 #include "Style.h"
 
 #include <algorithm>
@@ -295,8 +296,6 @@ namespace Gui
         for (auto* a : {&gate.attachment, &comp.attachment, &compOn, &rangeLow, &rangeHigh})
             a->sendInitialUpdate();
 
-        if (SpectrumGpu::isEnabled())
-            gpu = std::make_unique<SpectrumGpu>(*this, processor.spectrumFeed(), state);
         vblank = juce::VBlankAttachment(this, [this](const double time) { onVBlank(time); });
         startTimerHz(2);
     }
@@ -306,7 +305,6 @@ namespace Gui
         stopTimer();
         vblank = {};
         finishDrag();
-        gpu.reset();
         processor.spectrumFeed().setActive(false);
     }
 
@@ -318,11 +316,6 @@ namespace Gui
     void SpectrumView::timerCallback()
     {
         updateActive();
-        if (gpu != nullptr && !gpu->check())
-        {
-            gpu.reset();
-            repaint();
-        }
     }
 
     void SpectrumView::stateChanged()
@@ -330,36 +323,32 @@ namespace Gui
         const auto [low, high] = std::minmax({rangeHz[0], rangeHz[1]});
         state.lowHz = low;
         state.highHz = high;
-        fallbackDirty = true;
-        if (gpu != nullptr)
-            gpu->stateChanged();
+        dirty = true;
     }
 
     void SpectrumView::onVBlank(const double time)
     {
-        if (gpu != nullptr)
-        {
-            if (processor.spectrumFeed().pull())
-                gpu->frameChanged();
-            return;
-        }
-
-        if (time - lastFallbackTime < fallbackInterval - 0.002)
+        if (!paintedByGpu && time - lastRepaintTime < fallbackInterval - 0.002)
             return;
         if (processor.spectrumFeed().pull())
-            fallbackDirty = true;
-        if (std::exchange(fallbackDirty, false))
         {
-            lastFallbackTime = time;
+            ++frameNumber;
+            dirty = true;
+        }
+        if (std::exchange(dirty, false))
+        {
+            lastRepaintTime = time;
             repaint();
         }
     }
 
     void SpectrumView::paint(juce::Graphics& g)
     {
-        if (gpu != nullptr)
+        auto* const canvas = dynamic_cast<Gpu::Canvas*>(&g.getInternalContext());
+        paintedByGpu = canvas != nullptr;
+        if (paintedByGpu)
         {
-            g.fillAll(Colours::plot);
+            canvas->drawSpectrum(getLocalBounds(), processor.spectrumFeed().readBuffer(), frameNumber, state);
             return;
         }
 
