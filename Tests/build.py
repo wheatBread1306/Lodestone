@@ -58,13 +58,16 @@ def main() -> int:
     if code != 0 or not args.asm:
         return code
 
-    text = subprocess.run([LLVM / "llvm-objdump.exe", "-d", "--no-show-raw-insn", "--demangle", "-l",
-                           "--x86-asm-syntax=intel", out / "KeySnapDsp.dll"],
+    # dumpbin: llvm-objdump does not read the PDB
+    dumpbin = max((VS / "Tools/MSVC").glob("*/bin/Hostx64/x64/dumpbin.exe"))
+    text = subprocess.run([dumpbin, "/nologo", "/disasm:nobytes", out / "KeySnapDsp.dll"],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
-    for block in text.split("\n\n"):
-        head = next((line for line in block.splitlines() if line.endswith(">:")), "")
-        if args.asm in head:
-            print(block, "\n")
+    wanted = False
+    for line in text.splitlines():
+        if line and not line[0].isspace():
+            wanted = line.endswith(":") and args.asm in line
+        if wanted:
+            print(line)
     return 0
 
 
