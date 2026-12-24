@@ -26,18 +26,36 @@ namespace KeySnap
         void process(Spectrum& spectrum, const Settings& settings) noexcept;
 
     private:
+        static constexpr int guard = 16;        // zero padding read by the interpolation
+
         struct Region final
         {
             int begin = 0, end = 0, peak = 0;   // [begin, end)
+            float shift = 0.0f;                 // bins
+            float rotation = 0.0f;              // accumulated, in cycles; 0 for regions that do not move
         };
 
+        struct Frame final
+        {
+            alignas(32) std::array<float, static_cast<size_t>(guard + padded(maxBins) + guard)> re{};
+            alignas(32) std::array<float, static_cast<size_t>(guard + padded(maxBins) + guard)> im{};
+            std::array<Region, static_cast<size_t>(maxBins)> regions{};
+            int numRegions = 0;
+        };
+
+        void findRegions(Frame& frame) noexcept;
+        [[nodiscard]] bool chooseShifts(Frame& current, const Frame& previous, const Settings& settings) noexcept;
+        void render(const Frame& source, Spectrum& dest) const noexcept;
+
         FftLayout layout{};
-        bool hasPrevious = false;
-        int numRegions = 0;
-        std::array<Region, static_cast<size_t>(maxBins)> regions{};
+        bool hasPrevious = false;               // the other frame is the one just before
+        size_t currentFrame = 0;
+        std::array<Frame, 2> frames;
         BinArray power;
-        BinArray phase, previousPhase;
-        BinArray rotation, previousRotation;
-        Spectrum shifted;
+        std::array<std::uint8_t, static_cast<size_t>(padded(maxBins))> peakFlags{};
+
+        // Packed by region index
+        std::array<int, static_cast<size_t>(padded(maxBins))> peakBins{};
+        BinArray peakCross, peakDot, peakFrequency, peakShift;
     };
 }

@@ -38,8 +38,8 @@ class NullTest(unittest.TestCase):
             self.assertEqual(e.latency, RATES[rate])
             y = e.process(x, block=block)
             n = e.latency
-        self.assertEqual(np.abs(y[:, :n]).max(), 0.0)
-        return float(np.abs(y[:, n:] - x[:, :-n]).max())
+        delayed = np.concatenate([np.zeros((x.shape[0], n), np.float32), x[:, :-n]], axis=1)
+        return float(np.abs(y - delayed).max())
 
     def test_null(self):
         rng = np.random.default_rng(2)

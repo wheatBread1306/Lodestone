@@ -26,8 +26,14 @@ namespace KeySnap
         void inverse(Buffer& data) noexcept;
 
     private:
+        // all stages need less than 1.6 * size
+        struct alignas(32) Twiddles final
+        {
+            std::array<float, static_cast<size_t>(maxFftSize * 2)> re{}, im{};
+        };
+
         int fftOrder = 0;
-        Buffer twiddles;
+        Twiddles twiddles;
         Buffer scratch;
     };
 }

@@ -53,9 +53,11 @@ namespace KeySnap
         FftLayout layout{};
         int channels = maxChannels;
         int position = 0;
+        int sidechainStale = 0;         // samples not yet zeroed after disconnecting
         Fft fft;
         Fft::Buffer work;
         alignas(32) std::array<float, static_cast<size_t>(maxFftSize)> window{};
+        alignas(32) std::array<float, static_cast<size_t>(maxHopSize)> ramp{};      // 1, 2, 3, …
         Ring inputRing, sidechainRing, outputRing;
     };
 }

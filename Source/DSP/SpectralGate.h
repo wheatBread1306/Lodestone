@@ -20,6 +20,7 @@ namespace KeySnap
     private:
         FftLayout layout{};
         float smoothing = 1.0f;
+        BinRange activeRange{};     // bins whose gain may differ from 1
         BinArray gain;
     };
 }

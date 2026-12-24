@@ -29,7 +29,10 @@ namespace KeySnap
         [[nodiscard]] const BinArray& gains() const noexcept { return gain; }
 
     private:
+        void clearBins(int begin, int end) noexcept;
+
         FftLayout layout{};
+        BinRange activeRange{};     // range of the last process()
         BinArray meanSquare;
         BinArray gain;
     };
