@@ -39,6 +39,10 @@ def main() -> int:
     config = "RelWithDebInfo" if args.asm else args.config
 
     env = vs_environment()
+    # JUCE configures its VST3 helper with a separate CMake run: pass on Ninja and clang-cl
+    path = next(key for key in env if key.upper() == "PATH")
+    env[path] = os.pathsep.join([str(NINJA.parent), str(LLVM), env[path]])
+    env["CC"] = env["CXX"] = str(LLVM / "clang-cl.exe")
     out = build_dir(config, args.dsp_only)
     if not (out / "build.ninja").exists():
         clang = (LLVM / "clang-cl.exe").as_posix()

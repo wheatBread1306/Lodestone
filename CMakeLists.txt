@@ -13,6 +13,7 @@ endif()
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(KEYSNAP_BUILD_PLUGIN "Build the VST3 and Standalone (OFF: do not fetch JUCE)" ON)
 option(KEYSNAP_BUILD_TESTS "Build the DLLs used by the Python tests" ON)
