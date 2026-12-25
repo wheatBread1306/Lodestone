@@ -20,11 +20,6 @@ namespace Gui
             return {columnEdges[i][0], columnTop, columnEdges[i][1] - columnEdges[i][0], 508.0f - columnTop};
         }
 
-        [[nodiscard]] juce::String hzText(const float hz)
-        {
-            return hz < 1000.0f ? juce::String(hz, 0) + " Hz" : juce::String(hz * 0.001f, hz < 9995.0f ? 1 : 0) + " kHz";
-        }
-
         [[nodiscard]] juce::RangedAudioParameter& get(KeySnapAudioProcessor& p, const char* id) { return *p.apvts.getParameter(id); }
     }
 
@@ -62,7 +57,7 @@ namespace Gui
             const auto justification = leftEdge ? juce::Justification::centredLeft : rightEdge ? juce::Justification::centredRight : juce::Justification::centred;
             const auto area = leftEdge ? text.withX(xOf(0.0f)).withWidth(half * 2.0f) : rightEdge ? text.withX(xOf(1.0f) - half * 2.0f).withWidth(half * 2.0f)
                                                                                                  : text.withX(x - half).withWidth(half * 2.0f);
-            g.drawText(hzText(parameters[i]->convertFrom0to1(positions[i])), area, justification, false);
+            g.drawText(frequencyText(parameters[i]->convertFrom0to1(positions[i])), area, justification, false);
         }
 
         struct Tick final

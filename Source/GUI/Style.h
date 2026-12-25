@@ -27,6 +27,11 @@ namespace Gui
     inline constexpr int baseWidth = 900;
     inline constexpr int baseHeight = 560;
 
+    [[nodiscard]] inline juce::String frequencyText(const float hz)
+    {
+        return hz < 999.95f ? juce::String(hz, 1) + " Hz" : juce::String(hz * 0.001f, 1) + " kHz";
+    }
+
     // Shared by both pages, relative to the page
     inline const juce::Rectangle<float> graphArea{44.0f, 12.0f, 836.0f, 270.0f};
 

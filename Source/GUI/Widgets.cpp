@@ -1,5 +1,6 @@
 #include "Widgets.h"
 #include "../DSP/BinSaturator.h"
+#include "../Parameters/PluginParameters.h"
 
 #include <algorithm>
 #include <cmath>
@@ -99,8 +100,13 @@ namespace Gui
     void ValueControl::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
     {
         const float moved = (wheel.isReversed ? -wheel.deltaY : wheel.deltaY) * (e.mods.isShiftDown() ? 0.01f : 0.1f);
-        if (moved != 0.0f && !dragging && !isTyping())
-            attachment.setValueAsCompleteGesture(parameter.convertFrom0to1(std::clamp(proportion + moved, 0.0f, 1.0f)));
+        if (moved == 0.0f || dragging || isTyping())
+            return;
+        // Always move at least one step
+        const float current = parameter.convertFrom0to1(proportion);
+        const float target = parameter.convertFrom0to1(std::clamp(proportion + moved, 0.0f, 1.0f));
+        const float step = moved > 0.0f ? Parameters::valueStep : -Parameters::valueStep;
+        attachment.setValueAsCompleteGesture(target != current ? target : parameter.getNormalisableRange().snapToLegalValue(current + step));
     }
 
     bool ValueControl::keyPressed(const juce::KeyPress& key)

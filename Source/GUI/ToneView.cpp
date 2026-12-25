@@ -24,11 +24,6 @@ namespace Gui
             for (size_t x = 0; x < count; ++x)
                 dest[x] = 0xff000000u | (toByte(r[x]) << 16) | (toByte(g[x]) << 8) | toByte(b[x]);
         }
-
-        [[nodiscard]] juce::String frequencyText(const float hz)
-        {
-            return hz < 1000.0f ? juce::String(hz, 0) + " Hz" : juce::String(hz * 0.001f, hz < 10000.0f ? 2 : 1) + " kHz";
-        }
     }
 
     void ToneImage::updateColumns(const ToneState& state, const float pixelScale)
@@ -398,7 +393,8 @@ namespace Gui
         auto next = contour();
         const auto i = static_cast<size_t>(dragged);
         const float limit = contourLimit(state.selected);
-        next.points[i].decibels = std::clamp(dragStart.decibels + ToneScale::decibelsAt(0.5f + moved.y / static_cast<float>(std::max(getHeight(), 1))), -limit, limit);
+        const float decibels = dragStart.decibels + ToneScale::decibelsAt(0.5f + moved.y / static_cast<float>(std::max(getHeight(), 1)));
+        next.points[i].decibels = std::clamp(Parameters::roundToStep(decibels), -limit, limit);
         if (dragged > 0 && dragged < next.count - 1)
             next.points[i].position = std::clamp(dragStart.position + moved.x / static_cast<float>(std::max(getWidth(), 1)),
                                                  next.points[i - 1].position, next.points[i + 1].position);
@@ -423,7 +419,7 @@ namespace Gui
         int i = next.count++;
         for (; i > 1 && (i == next.count - 1 || next.points[static_cast<size_t>(i - 1)].position > position); --i)
             next.points[static_cast<size_t>(i)] = next.points[static_cast<size_t>(i - 1)];
-        next.points[static_cast<size_t>(i)] = {position, std::clamp(decibels, -limit, limit)};
+        next.points[static_cast<size_t>(i)] = {position, std::clamp(Parameters::roundToStep(decibels), -limit, limit)};
         edit(next);
         return i;
     }

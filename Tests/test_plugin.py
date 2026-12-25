@@ -204,6 +204,19 @@ class PluginTest(unittest.TestCase):
             self.assertEqual(Plugin.api.kp_value(p.handle, b"gateThreshold", b"-inf"), -120)
             self.assertAlmostEqual(Plugin.api.kp_value(p.handle, b"gateThreshold", b"-60"), -60, delta=1e-3)
 
+    def test_one_decimal_place(self):
+        ranges = dict(rangeLow=(20, 20000), rangeHigh=(20, 20000), amount=(0, 100), gateThreshold=(-119, 0), compThreshold=(-80, 0),
+                      compRatio=(1, 20), compAttack=(1, 200), compRelease=(10, 1000), compMakeup=(0, 24), satDrive=(0, 48),
+                      satLevel=(-48, 0), mix=(0, 100), output=(-24, 12))
+        with Plugin() as p:
+            for name, (low, high) in ranges.items():
+                for value in [low, high, *np.random.default_rng(1).uniform(low, high, 50), *([0.0, -0.03] if low < 0 < high else [])]:
+                    p.set(**{name: value})
+                    got = p.get(name)
+                    self.assertAlmostEqual(got, round(got, 1), delta=1e-6 + abs(got) * 2.5e-7, msg=name)     # float error
+                    self.assertAlmostEqual(got, value, delta=0.051 + abs(value) * 2e-6, msg=name)
+                    self.assertEqual(p.text(name, got), f"{abs(got) if got == 0 else got:.1f}")
+
     def test_unreadable_text(self):
         with Plugin() as p:
             for text, expected in ((b"nan", 0), (b"inf", 0), (b"abc", 0), (b"", 0), (b"-12.5 dB", -12.5), (b" 6", 6)):
@@ -316,6 +329,14 @@ class EditorTest(unittest.TestCase):
         self.assertEqual(p.get("satOn"), 1)
         p.click((857, 500))
         self.assertEqual(p.get("satShape"), 4)
+
+    def test_points_have_one_decimal(self):
+        p = self.tone()
+        for y in range(70, 330, 37):
+            p.double_click((graph(30 + y, 0)[0], y))
+        p.drag(graph(30 + 70, 0)[:1] + (73,), graph(30 + 70, 0)[:1] + (90,))
+        for _, level in p.contour(1):
+            self.assertAlmostEqual(level, round(float(level), 1), delta=1e-5)
 
     def test_range_handles(self):
         p = self.tone()
