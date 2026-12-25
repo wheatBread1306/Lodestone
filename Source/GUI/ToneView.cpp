@@ -364,8 +364,16 @@ namespace Gui
 
     void ToneView::mouseDoubleClick(const juce::MouseEvent& e)
     {
+        if (!e.mods.isLeftButtonDown() || e.mouseWasDraggedSinceMouseDown())
+            return;
+        const int point = findPoint(e.position);
+        if (point == 0 || point == contour().count - 1)
+        {
+            removePoint(point);
+            return;
+        }
         // Ignore if the first click added a point or hit one
-        if (!e.mods.isLeftButtonDown() || e.mouseWasDraggedSinceMouseDown() || findPoint(e.position) >= 0
+        if (point >= 0
             || e.position.y < ToneScale::laneOf(state.stage).top * static_cast<float>(getHeight()))      // gain reduction area
             return;
         addPoint(toPosition(e.position.x), toDecibels(e.position.y));
@@ -389,8 +397,15 @@ namespace Gui
     void ToneView::removePoint(const int point)
     {
         auto next = contour();
-        if (point <= 0 || point >= next.count - 1)
+        if (point < 0)
             return;
+        if (point == 0 || point == next.count - 1)
+        {
+            next.points[static_cast<size_t>(point)].decibels = 0.0f;
+            edit(next);
+            finishDrag();
+            return;
+        }
         for (int i = point; i + 1 < next.count; ++i)
             next.points[static_cast<size_t>(i)] = next.points[static_cast<size_t>(i + 1)];
         --next.count;

@@ -315,6 +315,17 @@ class EditorTest(unittest.TestCase):
         self.assertPoints(p, 1, [(20, -48), (2000, 5), (2000, -20), (20000, 0)])
         self.assertAlmostEqual(p.get("compThreshold"), -48, delta=0.01)
 
+    def test_end_points_reset(self):
+        p = self.tone()
+        for reset in (p.right_click, p.double_click):
+            p.drag(graph(21, 0), graph(21, -20))
+            p.drag(graph(19000, 0), graph(19000, 30))
+            self.assertPoints(p, 1, [(20, -20), (20000, 30)])
+            reset(graph(21, -20))
+            self.assertPoints(p, 1, [(20, 0), (20000, 30)])
+            reset(graph(19000, 30))
+            self.assertPoints(p, 1, [(20, 0), (20000, 0)])
+
     def test_threshold_and_line_are_independent(self):
         p = self.tone(compThreshold=-40)
         p.drag(graph(500, 0), graph(500, 20))

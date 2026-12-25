@@ -59,7 +59,7 @@ namespace Gui
         [[nodiscard]] const KeySnap::Contour& contour() const noexcept { return state.line; }
         void edit(const KeySnap::Contour& changed);
         int addPoint(float position, float decibels);       // index, or -1
-        void removePoint(int point);
+        void removePoint(int point);                        // end points are reset instead
         void finishDrag();
         void setHovered(int point);
         [[nodiscard]] juce::Point<float> pointPosition(int point) const;
