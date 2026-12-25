@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GUI/AboutPage.h"
 #include "GUI/Gpu/GpuEditorSurface.h"
 #include "GUI/PresetBar.h"
 #include "GUI/SnapPage.h"
@@ -39,7 +40,7 @@ private:
 
     void timerCallback() override { updateActive(); }      // visibilityChanged misses minimizing
     void updateActive();
-    void showSizes();
+    void showNameMenu();
 
     const juce::SharedResourcePointer<Gui::Typefaces> typefaces;
     LodestoneAudioProcessor& plugin;
@@ -52,6 +53,7 @@ private:
     Gui::InlineValue mix, output;
     Gui::SnapPage snapPage;
     Gui::TonePage tonePage;
+    Gui::AboutPage about;
 
     std::unique_ptr<Gpu::EditorSurface> gpuSurface;     // destroyed first
 

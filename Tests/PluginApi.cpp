@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <memory>
 
 #if defined(_WIN32)
@@ -158,14 +159,14 @@ LODESTONE_API void kp_type(Host* h, const char* text)
 // 1 if a menu was open
 LODESTONE_API int kp_close_menus() { return juce::PopupMenu::dismissAllActiveMenus() ? 1 : 0; }
 
-// Moves down and confirms. The result arrives after pumping messages.
+// Moves down (up if negative) and confirms. The result arrives after pumping messages.
 LODESTONE_API int kp_choose_in_menu(const int steps)
 {
     juce::Component::SafePointer<juce::Component> menu = juce::Component::getCurrentlyModalComponent();
     if (menu == nullptr)
         return 0;
-    for (int i = 0; i < steps; ++i)
-        menu->keyPressed(juce::KeyPress(juce::KeyPress::downKey));
+    for (int i = 0; i < std::abs(steps); ++i)
+        menu->keyPressed(juce::KeyPress(steps > 0 ? juce::KeyPress::downKey : juce::KeyPress::upKey));
     menu->keyPressed(juce::KeyPress(juce::KeyPress::returnKey));
     return 1;
 }

@@ -30,6 +30,7 @@ set(LODESTONE_PLUGIN_SOURCES
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
         Source/Presets/PresetBank.cpp
+        Source/GUI/AboutPage.cpp
         Source/GUI/PeakTracker.cpp
         Source/GUI/PresetBar.cpp
         Source/GUI/Shapes.cpp

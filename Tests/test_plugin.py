@@ -467,6 +467,17 @@ class EditorTest(unittest.TestCase):
             pump()
             self.assertEqual(size(), (900, 560))
 
+    @unittest.skipUnless(sys.platform == "win32", "pumps Windows messages")
+    def test_about_covers_the_editor_until_clicked(self):
+        with Plugin() as p:
+            p.click((21, 32))
+            self.assertEqual(p.api.kp_choose_in_menu(-1), 1)
+            pump()
+            p.click((58, 520))                                          # closes it, no key menu
+            self.assertEqual(p.api.kp_close_menus(), 0)
+            p.click((58, 520))
+            self.assertEqual(p.api.kp_close_menus(), 1)
+
     def test_snap_page(self):
         with Plugin() as p:
             p.click((KEY[2], 430))

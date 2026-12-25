@@ -117,7 +117,8 @@ LodestoneAudioProcessorEditor::LodestoneAudioProcessorEditor(LodestoneAudioProce
     addAndMakeVisible(output);
     addAndMakeVisible(snapPage);
     addChildComponent(tonePage);
-    name.onClick = [this] { showSizes(); };
+    addChildComponent(about);
+    name.onClick = [this] { showNameMenu(); };
     tabs.onSelect = [this](const int index)
     {
         snapPage.setVisible(index == 0);
@@ -142,29 +143,34 @@ LodestoneAudioProcessorEditor::~LodestoneAudioProcessorEditor()
     setLookAndFeel(nullptr);
 }
 
-void LodestoneAudioProcessorEditor::showSizes()
+void LodestoneAudioProcessorEditor::showNameMenu()
 {
     const auto* const display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds());
     const auto screen = display != nullptr ? display->userBounds.toNearestInt() : juce::Rectangle<int>{};
 
     // Skip sizes that do not fit the display
     std::vector<int> sizes;
-    juce::StringArray names;
-    int selected = -1;
+    juce::PopupMenu menu;
     for (const int percent : {75, 100, 125, 150, 200})
     {
         const int width = Gui::baseWidth * percent / 100, height = Gui::baseHeight * percent / 100;
         if (percent > 100 && (width > screen.getWidth() || height > screen.getHeight()))
             break;
-        if (width == getWidth())
-            selected = static_cast<int>(sizes.size());
         sizes.push_back(percent);
-        names.add(juce::String(percent) + " %");
+        menu.addItem(static_cast<int>(sizes.size()), juce::String(percent) + " %", true, width == getWidth());
     }
 
-    Gui::showChoices(name, names, selected, scale, [this, sizes, screen](const int index)
+    menu.addSeparator();
+    menu.addItem(static_cast<int>(sizes.size()) + 1, "About");
+
+    Gui::showMenu(name, std::move(menu), scale, name.getWidth(), [this, sizes, screen](const int id)
     {
-        const int percent = sizes[static_cast<size_t>(index)];
+        if (id > static_cast<int>(sizes.size()))
+        {
+            about.setVisible(true);
+            return;
+        }
+        const int percent = sizes[static_cast<size_t>(id - 1)];
         setSize(Gui::baseWidth * percent / 100, Gui::baseHeight * percent / 100);
         // Standalone only: keep the window on screen
         if (auto* const window = getTopLevelComponent(); window != this && juce::JUCEApplicationBase::isStandaloneApp())
@@ -194,6 +200,8 @@ void LodestoneAudioProcessorEditor::resized()
     place(mix, {620.0f, 19.0f, 116.0f, 30.0f});
     place(output, {764.0f, 19.0f, 116.0f, 30.0f});
     const auto page = getLocalBounds().withTop(Gui::scaled(52.0f, scale));
+    about.setUiScale(scale);
+    about.setBounds(getLocalBounds());
     snapPage.setBounds(page);
     tonePage.setBounds(page);
 }
