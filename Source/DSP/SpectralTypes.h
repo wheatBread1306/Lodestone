@@ -58,7 +58,7 @@ namespace Lodestone
 
     struct alignas(32) BinArray final
     {
-        std::array<float, static_cast<size_t>(padded(maxBins))> v{};
+        std::array<float, static_cast<size_t>(padded(maxBins) + 8)> v{};     // PitchSnapper writes 16 at a time
 
         [[nodiscard]] float* data() noexcept { return v.data(); }
         [[nodiscard]] const float* data() const noexcept { return v.data(); }

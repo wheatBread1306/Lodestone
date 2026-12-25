@@ -31,6 +31,9 @@ namespace Lodestone
          */
         [[nodiscard]] static float correction(float note, NoteMask mask) noexcept;
 
+        // correction() for count values, in place
+        static void corrections(float* notes, NoteMask mask, int count) noexcept;
+
         static constexpr float tolerance = 0.05f;   // semitones
 
     private:

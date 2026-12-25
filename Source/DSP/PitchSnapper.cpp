@@ -20,7 +20,7 @@ namespace Lodestone
                 power[k] = re[k] * re[k] + im[k] * im[k];
         }
 
-        // Greater than reach bins on each side; leftmost wins ties
+        // Greater than the nearest reach bins on each side; leftmost wins ties
         template <int reach>
         void flagPeaks(const float* const __restrict power, std::uint8_t* const __restrict flags,
                        const int bins) noexcept
@@ -39,6 +39,27 @@ namespace Lodestone
                     peak = peak && (other < k ? power[k] > power[other] : power[k] >= power[other]);
                 flags[k] = static_cast<std::uint8_t>(peak);
             }
+        }
+
+        // Smaller than the bin before and not larger than the one after
+        void flagValleys(const float* const __restrict power, std::uint8_t* const __restrict flags, const int bins) noexcept
+        {
+            flags[0] = flags[bins - 1] = 0;
+            for (int k = 1; k < bins - 1; ++k)
+                flags[k] = static_cast<std::uint8_t>((power[k] < power[k - 1]) & (power[k] <= power[k + 1]));
+        }
+
+        // 64 flags (0 or 1) -> bits
+        FORCE_INLINE std::uint64_t packFlags(const std::uint8_t* const flags) noexcept
+        {
+            std::uint64_t bits = 0;
+            for (int i = 0; i < 8; ++i)
+            {
+                std::uint64_t bytes = 0;
+                std::memcpy(&bytes, flags + 8 * i, sizeof(bytes));
+                bits |= ((bytes * 0x0102040810204080u) >> 56) << (8 * i);
+            }
+            return bits;
         }
 
         int findMinimum(const float* const __restrict power, const int begin, const int end) noexcept
@@ -80,23 +101,41 @@ namespace Lodestone
                 semitones[r] = frequency[r] * (ApproxMath::precise_exp2(semitones[r] * (1.0f / 12.0f)) - 1.0f);
         }
 
+        // rotation 0: exactly 1 and 0, so regions that do not move are copied exactly
+        void placeRegions(const float* const __restrict shift, const float* const __restrict rotation,
+                          int* const __restrict offset, float* const __restrict cm1, float* const __restrict c0,
+                          float* const __restrict c1, float* const __restrict c2, float* const __restrict cosine,
+                          float* const __restrict sine, const int num) noexcept
+        {
+            for (int r = 0; r < num; ++r)
+            {
+                const float whole = std::ceil(shift[r]);
+                const float t = whole - shift[r];
+                offset[r] = static_cast<int>(whole);
+                cm1[r] = -t * (t - 1.0f) * (t - 2.0f) * (1.0f / 6.0f);
+                c0[r] = (t + 1.0f) * (t - 1.0f) * (t - 2.0f) * 0.5f;
+                c1[r] = -(t + 1.0f) * t * (t - 2.0f) * 0.5f;
+                c2[r] = (t + 1.0f) * t * (t - 1.0f) * (1.0f / 6.0f);
+                const float c = ApproxMath::precise_cos_cycle(rotation[r]);
+                cosine[r] = rotation[r] != 0.0f ? c : 1.0f;
+                sine[r] = ApproxMath::precise_sin_cycle(rotation[r]);
+            }
+        }
+
         struct Placement final
         {
-            int begin, end;
-            int offset;             // output bin k reads input k - offset + t, 0 <= t < 1
-            float cm1, c0, c1, c2;  // 4-point cubic Lagrange
-            float cosine, sine;
+            int begin, end, offset;
+            float cm1, c0, c1, c2, cosine, sine;
         };
 
-        // Widen to multiples of 8 and add 0 outside, so no scalar tail is needed
-        void addRegion(const float* const __restrict inRe, const float* const __restrict inIm,
-                       float* const __restrict outRe, float* const __restrict outIm, const Placement& p) noexcept
+        // Covers whole multiples of 8 from start and adds 0 outside [begin, end), so no scalar tail is needed
+        FORCE_INLINE void addBlocks(const float* const __restrict inRe, const float* const __restrict inIm,
+                                    float* const __restrict outRe, float* const __restrict outIm,
+                                    const Placement& p, const int start, const int count) noexcept
         {
             const auto [begin, end, offset, cm1, c0, c1, c2, cosine, sine] = p;
-            const int start = begin & ~7;
-            const int count = (end - start + 7) & ~7;
-            const auto skipped = static_cast<unsigned>(begin - start);
-            const auto width = static_cast<unsigned>(end - begin);
+            const int skipped = begin - start;
+            const int stop = end - start;
             const float* const __restrict xr = inRe + (start - offset);
             const float* const __restrict xi = inIm + (start - offset);
             float* const __restrict yr = outRe + start;
@@ -105,18 +144,17 @@ namespace Lodestone
             {
                 const float re = cm1 * xr[i - 1] + c0 * xr[i] + c1 * xr[i + 1] + c2 * xr[i + 2];
                 const float im = cm1 * xi[i - 1] + c0 * xi[i] + c1 * xi[i + 1] + c2 * xi[i + 2];
-                const bool inside = static_cast<unsigned>(i) - skipped < width;
+                const bool inside = (i >= skipped) & (i < stop);
                 yr[i] += inside ? re * cosine - im * sine : 0.0f;
                 yi[i] += inside ? re * sine + im * cosine : 0.0f;
             }
         }
+    }
 
-        void addUnchanged(const float* const __restrict in, float* const __restrict out, const int begin,
-                          const int end) noexcept
-        {
-            for (int k = begin; k < end; ++k)
-                out[k] += in[k];
-        }
+    int PitchSnapper::Frame::regionAt(const int bin) const noexcept
+    {
+        const auto word = static_cast<size_t>(bin >> 6);
+        return rank[word] + std::popcount(starts[word] << (63 - (bin & 63))) - 1;
     }
 
     void PitchSnapper::prepare(const FftLayout& newLayout) noexcept
@@ -128,7 +166,7 @@ namespace Lodestone
             frame.re.fill(0.0f);
             frame.im.fill(0.0f);
         }
-        peakFlags.fill(0);      // scanned 8 at a time
+        flags.fill(0);          // scanned 64 at a time
         reset();
     }
 
@@ -146,48 +184,85 @@ namespace Lodestone
         // Keep frames while idle; otherwise correction resumes one hop late
         if (framesSeen < baseline || settings.mask == 0 || settings.amount == 0.0f)
         {
-            current.regions[0] = {.begin = 0, .end = bins};
-            current.numRegions = 1;
+            current.starts.fill(0);
+            current.starts[0] = 1;
+            current.rank.fill(1);
+            current.rank[0] = 0;
+            current.rotation.v[0] = 0.0f;
             framesSeen = std::min(framesSeen + 1, baseline);
             return;
         }
 
-        findRegions(current);
+        // live: finer regions follow noise better (70 % on key instead of 61 %)
+        if (layout.quality == Quality::live)
+            findRegions<true>(current);
+        else
+            findRegions<false>(current);
         if (chooseShifts(current, frames[before(1)], frames[before(baseline)], settings))
             render(current, spectrum);
     }
 
+    template <bool fine>
     void PitchSnapper::findRegions(Frame& frame) noexcept
     {
         const int bins = layout.bins();
+        const int words = bins / 64 + 1;
         computePower(frame.re.data() + guard, frame.im.data() + guard, power.data(), bins);
-        // live: finer regions follow noise better (70 % on key instead of 61 %)
-        if (layout.quality == Quality::live)
-            flagPeaks<1>(power.data(), peakFlags.data(), bins);
-        else
-            flagPeaks<2>(power.data(), peakFlags.data(), bins);
 
-        int count = 0;
-        for (int base = 0; base < bins; base += 8)
+        BinBits peaks, valleys;
+        flagPeaks<fine ? 1 : 2>(power.data(), flags.data(), bins);
+        for (int w = 0; w < words; ++w)
+            peaks[static_cast<size_t>(w)] = packFlags(flags.data() + 64 * w);
+        if constexpr (fine)
         {
-            std::uint64_t bits = 0;
-            std::memcpy(&bits, peakFlags.data() + base, sizeof(bits));
-            for (; bits != 0; bits &= bits - 1)
+            // Without equal neighbours, exactly one valley lies between two peaks
+            flagValleys(power.data(), flags.data(), bins);
+            for (int w = 0; w < words; ++w)
+                valleys[static_cast<size_t>(w)] = packFlags(flags.data() + 64 * w);
+        }
+
+        int count = 0, lastPeak = -1, lastValley = 0;
+        for (int w = 0; w < words; ++w)
+        {
+            const int base = 64 * w;
+            for (std::uint64_t bits = peaks[static_cast<size_t>(w)]; bits != 0; bits &= bits - 1)
             {
-                const int peak = base + std::countr_zero(bits) / 8;
+                const int peak = base + std::countr_zero(bits);
                 int begin = 0;
-                if (count > 0)
+                if constexpr (fine)
                 {
-                    Region& last = frame.regions[static_cast<size_t>(count - 1)];
-                    begin = findMinimum(power.data(), last.peak + 1, peak);
-                    last.end = begin;
+                    const std::uint64_t below = valleys[static_cast<size_t>(w)] & ((bits & (0 - bits)) - 1);
+                    const int valley = below != 0 ? base + 63 - std::countl_zero(below) : lastValley;
+                    begin = std::max(valley, lastPeak + 1);
                 }
-                frame.regions[static_cast<size_t>(count++)] = {.begin = begin, .end = bins, .peak = peak};
+                else
+                    begin = findMinimum(power.data(), lastPeak + 1, peak);
+                regionBegins[static_cast<size_t>(count)] = begin;
+                peakBins[static_cast<size_t>(count++)] = peak;
+                lastPeak = peak;
             }
+            if constexpr (fine)
+                if (const std::uint64_t all = valleys[static_cast<size_t>(w)]; all != 0)
+                    lastValley = base + 63 - std::countl_zero(all);
         }
         if (count == 0)
-            frame.regions[static_cast<size_t>(count++)] = {.begin = 0, .end = bins};
-        frame.numRegions = count;
+            peakBins[static_cast<size_t>(count++)] = 0;
+        regionBegins[0] = 0;
+        regionBegins[static_cast<size_t>(count)] = bins;
+        numRegions = count;
+
+        frame.starts.fill(0);
+        for (int r = 0; r < count; ++r)
+        {
+            const int begin = regionBegins[static_cast<size_t>(r)];
+            frame.starts[static_cast<size_t>(begin >> 6)] |= std::uint64_t{1} << (begin & 63);
+        }
+        int total = 0;
+        for (int w = 0; w < words; ++w)
+        {
+            frame.rank[static_cast<size_t>(w)] = total;
+            total += std::popcount(frame.starts[static_cast<size_t>(w)]);
+        }
     }
 
     bool PitchSnapper::chooseShifts(Frame& current, const Frame& previous, const Frame& earlier, const Settings& settings) noexcept
@@ -198,53 +273,54 @@ namespace Lodestone
         const float* const __restrict oldIm = earlier.im.data() + guard;
         float* const __restrict cross = peakCross.data();
         float* const __restrict dot = peakDot.data();
-        int* const __restrict peaks = peakBins.data();
-        const int num = current.numRegions;
+        float* const __restrict rotation = current.rotation.data();
+        const int* const __restrict peaks = peakBins.data();
+        const int num = numRegions;
 
         // Pack the peaks so the math vectorizes
         for (int r = 0; r < num; ++r)
         {
-            const int k = current.regions[static_cast<size_t>(r)].peak;
-            peaks[r] = k;
+            const int k = peaks[r];
             cross[r] = im[k] * oldRe[k] - re[k] * oldIm[k];
             dot[r] = re[k] * oldRe[k] + im[k] * oldIm[k];
+            rotation[r] = previous.rotation.v[static_cast<size_t>(previous.regionAt(k))];
         }
 
+        // Whole vectors: entries past num are computed but unused
+        const int count = padded(num);
         float* const __restrict frequency = peakFrequency.data();
         float* const __restrict shift = peakShift.data();
-        computeFrequencies(cross, dot, peaks, frequency, shift, layout.binHz / 440.0f, layout.hopsPerFrame() / baseline, num);
+        computeFrequencies(cross, dot, peaks, frequency, shift, layout.binHz / 440.0f, layout.hopsPerFrame() / baseline, count);
+        NoteTarget::corrections(shift, settings.mask, count);
 
         const float lowest = std::max(settings.lowBin, 1.0e-3f);
         const float highest = settings.highBin;
-        for (int r = 0; r < num; ++r)
+        const float amount = settings.amount;
+        for (int r = 0; r < count; ++r)
         {
             const bool inside = (frequency[r] >= lowest) & (frequency[r] <= highest);
-            const float semitones = settings.amount * NoteTarget::correction(shift[r], settings.mask);
-            shift[r] = inside ? semitones : 0.0f;
+            shift[r] = inside ? amount * shift[r] : 0.0f;
         }
-        semitonesToShifts(frequency, shift, num);
+        semitonesToShifts(frequency, shift, count);
 
-        // Regions are sorted and cover every bin, so the previous frame's can be walked in order
-        bool anyShift = false;
         const float cyclesPerBin = 1.0f / static_cast<float>(layout.hopsPerFrame());
-        const Region* previousRegion = previous.regions.data();
+        for (int r = 0; r < count; ++r)
+            rotation[r] = shift[r] != 0.0f ? wrapCycles(rotation[r] + shift[r] * cyclesPerBin) : 0.0f;
+
+        bool anyShift = false;
         for (int r = 0; r < num; ++r)
-        {
-            Region& region = current.regions[static_cast<size_t>(r)];
-            while (previousRegion->end <= region.peak)
-                ++previousRegion;
-            const bool moves = shift[r] != 0.0f;
-            const float rotation = previousRegion->rotation + shift[r] * cyclesPerBin;
-            region.shift = shift[r];
-            region.rotation = moves ? wrapCycles(rotation) : 0.0f;
-            anyShift |= moves;
-        }
+            anyShift |= shift[r] != 0.0f;
         return anyShift;
     }
 
-    void PitchSnapper::render(const Frame& source, Spectrum& dest) const noexcept
+    void PitchSnapper::render(const Frame& source, Spectrum& dest) noexcept
     {
         const int bins = layout.bins();
+        const int num = numRegions;
+        placeRegions(peakShift.data(), source.rotation.data(), placements.offset.data(), placements.cm1.data(),
+                     placements.c0.data(), placements.c1.data(), placements.c2.data(), placements.cosine.data(),
+                     placements.sine.data(), padded(num));
+
         const float* const __restrict inRe = source.re.data() + guard;
         const float* const __restrict inIm = source.im.data() + guard;
         float* const __restrict outRe = dest.re.data();
@@ -252,32 +328,27 @@ namespace Lodestone
         std::fill_n(outRe, bins, 0.0f);
         std::fill_n(outIm, bins, 0.0f);
 
-        for (int r = 0; r < source.numRegions; ++r)
+        for (size_t r = 0; r < static_cast<size_t>(num); ++r)
         {
-            const Region& region = source.regions[static_cast<size_t>(r)];
-            if (region.shift == 0.0f)
-            {
-                addUnchanged(inRe, outRe, region.begin, region.end);
-                addUnchanged(inIm, outIm, region.begin, region.end);
-                continue;
-            }
-
-            const float whole = std::ceil(region.shift);
-            const float t = whole - region.shift;
-            const int offset = static_cast<int>(whole);
-            const Placement placement{
-                .begin = std::max(region.begin + offset, 0),
-                .end = std::min(region.end + offset, bins),
+            const int offset = placements.offset[r];
+            const Placement p{
+                .begin = std::max(regionBegins[r] + offset, 0),
+                .end = std::min(regionBegins[r + 1] + offset, bins),
                 .offset = offset,
-                .cm1 = -t * (t - 1.0f) * (t - 2.0f) * (1.0f / 6.0f),
-                .c0 = (t + 1.0f) * (t - 1.0f) * (t - 2.0f) * 0.5f,
-                .c1 = -(t + 1.0f) * t * (t - 2.0f) * 0.5f,
-                .c2 = (t + 1.0f) * t * (t - 1.0f) * (1.0f / 6.0f),
-                .cosine = ApproxMath::precise_cos_cycle(region.rotation),
-                .sine = ApproxMath::precise_sin_cycle(region.rotation)
+                .cm1 = placements.cm1.v[r],
+                .c0 = placements.c0.v[r],
+                .c1 = placements.c1.v[r],
+                .c2 = placements.c2.v[r],
+                .cosine = placements.cosine.v[r],
+                .sine = placements.sine.v[r]
             };
-            if (placement.begin < placement.end)
-                addRegion(inRe, inIm, outRe, outIm, placement);
+            const int start = p.begin & ~7;
+            const int width = p.end - p.begin;
+            // Most regions are narrow: a fixed count avoids a mispredicted loop exit
+            if (width > 0 && width <= 9)
+                addBlocks(inRe, inIm, outRe, outIm, p, start, 16);
+            else if (width > 0)
+                addBlocks(inRe, inIm, outRe, outIm, p, start, padded(p.end - start));
         }
     }
 }

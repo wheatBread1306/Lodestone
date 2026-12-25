@@ -31,6 +31,29 @@ namespace Lodestone
         }
 
         constexpr int pitchClass(const int note) noexcept { return ((note % 12) + 12) % 12; }
+
+        // Only below, below - 1, above + 1 and above + 2 can be within limit.
+        // octaves: the mask twice, 12 bits apart. Branchless, so corrections() vectorizes.
+        inline float correctionOf(const float note, const unsigned octaves) noexcept
+        {
+            constexpr float limit = 1.0f + NoteTarget::tolerance;
+            const float below = std::floor(note);
+            const float fraction = note - below;
+
+            // Pitch class of below - 1. The half keeps multiples of 12 clear of rounding.
+            const float octave = std::floor((below - 0.5f) * (1.0f / 12.0f));
+            const unsigned nearby = octaves >> static_cast<unsigned>(static_cast<int>(below - 1.0f - 12.0f * octave));
+            const float lower = (nearby & 1u) != 0 ? fraction + 1.0f : 4.0f;
+            const float down = (nearby & 2u) != 0 ? fraction : lower;
+            const float upper = (nearby & 8u) != 0 ? 2.0f - fraction : 4.0f;
+            const float up = (nearby & 4u) != 0 ? 1.0f - fraction : upper;
+
+            const float reachableUp = up <= limit ? up : 0.0f;
+            const bool goesDown = (down <= limit) & (down <= up + NoteTarget::tolerance);
+            return goesDown ? -down : reachableUp;
+        }
+
+        constexpr unsigned twoOctaves(const NoteMask mask) noexcept { return mask | (static_cast<unsigned>(mask) << 12); }
     }
 
     NoteMask NoteTarget::scaleMask(const int root, const Scale scale) noexcept
@@ -64,22 +87,13 @@ namespace Lodestone
 
     float NoteTarget::correction(const float note, const NoteMask mask) noexcept
     {
-        constexpr float limit = 1.0f + tolerance;
-        const float floorNote = std::floor(note);
-        const float fraction = note - floorNote;
-        const int below = static_cast<int>(floorNote);
+        return correctionOf(note, twoOctaves(mask));
+    }
 
-        // Only below, below - 1, above + 1 and above + 2 can be within limit.
-        // Branchless: called per peak with unpredictable results.
-        const unsigned octaves = mask | (static_cast<unsigned>(mask) << 12);
-        const unsigned nearby = octaves >> pitchClass(below - 1);
-        const float lower = (nearby & 1u) != 0 ? fraction + 1.0f : 4.0f;
-        const float down = (nearby & 2u) != 0 ? fraction : lower;
-        const float upper = (nearby & 8u) != 0 ? 2.0f - fraction : 4.0f;
-        const float up = (nearby & 4u) != 0 ? 1.0f - fraction : upper;
-
-        const float reachableUp = up <= limit ? up : 0.0f;
-        const bool goesDown = (down <= limit) & (down <= up + tolerance);
-        return goesDown ? -down : reachableUp;
+    void NoteTarget::corrections(float* const notes, const NoteMask mask, const int count) noexcept
+    {
+        const unsigned octaves = twoOctaves(mask);
+        for (int i = 0; i < count; ++i)
+            notes[i] = correctionOf(notes[i], octaves);
     }
 }
