@@ -12,47 +12,63 @@ namespace
     constexpr auto rootTag = "LodestonePreset";
     constexpr auto presetProperty = "preset", modifiedProperty = "presetModified";
     constexpr int maxDepth = 8;     // stops on cyclic links
-
-    [[nodiscard]] juce::Array<juce::File> sorted(juce::Array<juce::File> files)
-    {
-        std::ranges::sort(files, [](const juce::File& a, const juce::File& b)
-        {
-            return a.getFileName().compareNatural(b.getFileName()) < 0;
-        });
-        return files;
-    }
-
-    void collect(const juce::File& directory, std::vector<juce::File>& out, const int depth)
-    {
-        if (depth < maxDepth)
-            for (const auto& sub : PresetBank::subfoldersOf(directory))
-                collect(sub, out, depth + 1);
-        for (const auto& file : PresetBank::presetsIn(directory))
-            out.push_back(file);
-    }
 }
 
 PresetBank::PresetBank(LodestoneAudioProcessor& p)
-    : processor(p),
-      folder(juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Lodestone").getChildFile("Presets"))
+    : processor(p)
 {
     for (auto* const parameter : p.getParameters())
         if (auto* const ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter))
             if (const auto& id = ranged->paramID;
                 id != Parameters::MODE_ID && id != Parameters::ROOT_ID && id != Parameters::SCALE_ID)
                 parameters.push_back(ranged);
-    reference = initSound();
+
+    const auto path = juce::SystemStats::getEnvironmentVariable("LODESTONE_PRESETS", {});
+    setFolder(path.isNotEmpty() ? juce::File(path)
+                                : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                                      .getChildFile("Lodestone").getChildFile("Presets"));
+    setCurrent(initFile(), initSound());
 }
 
-juce::Array<juce::File> PresetBank::subfoldersOf(const juce::File& directory)
+void PresetBank::setFolder(const juce::File& newFolder)
 {
-    return sorted(directory.findChildFiles(juce::File::findDirectories | juce::File::ignoreHiddenFiles, false));
+    folder = newFolder;
+    // Failure is reported when saving
+    userFolder().createDirectory();
+    if (const auto init = initFile(); factoryFolder().createDirectory().wasOk() && !init.exists())
+        juce::XmlElement(rootTag).writeTo(init);      // empty = all defaults
+}
+
+juce::Array<juce::File> PresetBank::subfoldersOf(const juce::File& directory) const
+{
+    auto folders = directory.findChildFiles(juce::File::findDirectories | juce::File::ignoreHiddenFiles, false);
+    const auto rank = [this](const juce::File& f) { return f == factoryFolder() ? 0 : f == userFolder() ? 1 : 2; };
+    std::ranges::sort(folders, [&](const juce::File& a, const juce::File& b)
+    {
+        const int first = rank(a), second = rank(b);
+        return first != second ? first < second : a.getFileName().compareNatural(b.getFileName()) < 0;
+    });
+    return folders;
 }
 
 juce::Array<juce::File> PresetBank::presetsIn(const juce::File& directory)
 {
-    return sorted(directory.findChildFiles(juce::File::findFiles | juce::File::ignoreHiddenFiles, false,
-                                           juce::String("*") + extension));
+    auto files = directory.findChildFiles(juce::File::findFiles | juce::File::ignoreHiddenFiles, false,
+                                          juce::String("*") + extension);
+    std::ranges::sort(files, [](const juce::File& a, const juce::File& b)
+    {
+        return a.getFileName().compareNatural(b.getFileName()) < 0;
+    });
+    return files;
+}
+
+void PresetBank::collect(const juce::File& directory, std::vector<juce::File>& out, const int depth) const
+{
+    if (depth < maxDepth)
+        for (const auto& sub : subfoldersOf(directory))
+            collect(sub, out, depth + 1);
+    for (const auto& file : presetsIn(directory))
+        out.push_back(file);
 }
 
 std::vector<juce::File> PresetBank::allPresets() const
@@ -124,6 +140,8 @@ bool PresetBank::load(const juce::File& file)
 
 bool PresetBank::save(const juce::File& file)
 {
+    if (isReadOnly(file))
+        return false;
     const auto sound = currentSound();
     juce::XmlElement xml(rootTag);
     xml.setAttribute("version", 1);
@@ -145,7 +163,7 @@ void PresetBank::loadInit()
 {
     const auto sound = initSound();
     apply(sound);
-    setCurrent({}, sound);
+    setCurrent(initFile(), sound);
 }
 
 void PresetBank::step(const int direction)
@@ -170,8 +188,7 @@ juce::File PresetBank::getCurrent() const
 
 juce::String PresetBank::getName() const
 {
-    const auto file = getCurrent();
-    return file == juce::File{} ? juce::String("Init") : file.getFileNameWithoutExtension();
+    return getCurrent().getFileNameWithoutExtension();
 }
 
 bool PresetBank::isModified() const
@@ -185,9 +202,7 @@ void PresetBank::writeTo(juce::ValueTree& state) const
 {
     const auto file = getCurrent();
     // Relative, so sessions work on other machines
-    const auto path = file == juce::File{} ? juce::String{}
-                      : file.isAChildOf(folder) ? file.getRelativePathFrom(folder).replaceCharacter('\\', '/')
-                                                : file.getFullPathName();
+    const auto path = file.isAChildOf(folder) ? file.getRelativePathFrom(folder).replaceCharacter('\\', '/') : file.getFullPathName();
     state.setProperty(presetProperty, path, nullptr);
     state.setProperty(modifiedProperty, isModified(), nullptr);
 }
@@ -195,8 +210,9 @@ void PresetBank::writeTo(juce::ValueTree& state) const
 void PresetBank::restoredFrom(const juce::XmlElement& state)
 {
     const auto path = state.getStringAttribute(presetProperty);
-    if (path.isEmpty())
-        setCurrent({}, initSound());
+    const auto file = path.isEmpty() ? initFile() : folder.getChildFile(path);
+    if (file == initFile())
+        setCurrent(file, initSound());
     else
-        setCurrent(folder.getChildFile(path), state.getBoolAttribute(modifiedProperty) ? std::nullopt : std::optional(currentSound()));
+        setCurrent(file, state.getBoolAttribute(modifiedProperty) ? std::nullopt : std::optional(currentSound()));
 }

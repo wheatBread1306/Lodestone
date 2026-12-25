@@ -14,6 +14,8 @@ from lodestone import FP, ROOT, cents, note_to_hz, peak, pointer, sine, stereo
 DLL = ROOT / "cmake-build-presto-clang-release/LodestonePluginApi.dll"
 RATE = 48000
 os.environ["LODESTONE_GPU"] = "0"      # no window
+_presets = tempfile.TemporaryDirectory()
+os.environ["LODESTONE_PRESETS"] = _presets.name     # keep out of the real Documents folder
 
 
 def _load():
@@ -574,16 +576,28 @@ class PresetTest(unittest.TestCase):
 
     def test_missing_items_get_defaults_and_values_are_limited(self):
         p = self.filled()
-        self.folder.mkdir()
         (self.folder / "A.lodestone").write_text('<LodestonePreset><PARAM id="mix" value="999"/><PARAM id="root" value="1"/></LodestonePreset>')
         self.assertEqual(self.load(p, "A.lodestone"), 1)
         self.assertEqual((p.get("mix"), p.get("amount"), p.get("root")), (100, self.plugin().get("amount"), 5))
 
     def test_failed_save(self):
-        p = self.filled()
         self.folder.write_text("not a folder")
+        p = self.filled()
         self.assertEqual(self.save(p, "A.lodestone"), 0)
         self.assertEqual(p.preset_name(), "Init *")
+
+    def test_folders_are_made_and_factory_is_read_only(self):
+        p = self.filled()
+        self.assertEqual(sorted(str(f.relative_to(self.folder)).replace("\\", "/") for f in self.folder.rglob("*")),
+                         ["Factory", "Factory/Init.lodestone", "User"])
+        init = (self.folder / "Factory/Init.lodestone").read_bytes()
+        for name in ("Factory/Init.lodestone", "Factory/New.lodestone"):
+            self.assertEqual(self.save(p, name), 0)
+        self.assertEqual((self.folder / "Factory/Init.lodestone").read_bytes(), init)
+        self.assertFalse((self.folder / "Factory/New.lodestone").exists())
+        self.assertEqual(self.load(p, "Factory/Init.lodestone"), 1)
+        self.assertEqual(p.preset_name(), "Init")
+        self.assertSound(p, {name: self.plugin().get(name) for name in SOUND}, [[(0, 0), (1, 0)]] * 3)
 
     def test_project_remembers_the_preset(self):
         p = self.filled()
@@ -598,12 +612,12 @@ class PresetTest(unittest.TestCase):
 
     def test_arrows_follow_the_menu_order(self):
         p = self.plugin()
-        for i, name in enumerate(("B 10", "B 2", "Sub/Z", "Sub/Broken")):
+        for i, name in enumerate(("B 10", "B 2", "A/Z", "A/Broken", "User/U")):
             p.set(mix=i)
             self.save(p, name + ".lodestone")
-        (self.folder / "Sub/Broken.lodestone").write_text("x")
+        (self.folder / "A/Broken.lodestone").write_text("x")
         p.api.kp_preset_init(p.handle)
-        for at, names in ((561, ("Z", "B 2", "B 10", "Z")), (351, ("B 10", "B 2", "Z", "B 10"))):
+        for at, names in ((561, ("U", "Z", "B 2", "B 10", "Init")), (351, ("B 10", "B 2", "Z", "U", "Init"))):
             for name in names:
                 p.click((at, 32))
                 self.assertEqual(p.preset_name(), name)
@@ -622,7 +636,7 @@ class PresetTest(unittest.TestCase):
             self.assertEqual(p.api.kp_choose_in_menu(steps), 1)
             pump()
 
-        choose(1)
+        choose(2)                                                       # Factory is first, the empty User is skipped
         self.assertEqual((p.preset_name(), round(p.get("mix"))), ("A", 10))
         p.set(mix=70)
         p.click((456, 32))

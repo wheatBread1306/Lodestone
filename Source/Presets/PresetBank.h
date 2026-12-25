@@ -9,6 +9,10 @@
 
 class LodestoneAudioProcessor;
 
+/**
+ * One XML file per preset under Presets/Factory (read-only), Presets/User or any other folder.
+ * Excludes Key / MIDI, Root and Scale. Not for the audio thread.
+ */
 class PresetBank final
 {
 public:
@@ -16,10 +20,15 @@ public:
 
     explicit PresetBank(LodestoneAudioProcessor& p);
 
+    // <Documents>/Lodestone/Presets, or LODESTONE_PRESETS if set
     [[nodiscard]] juce::File getFolder() const { return folder; }
-    void setFolder(const juce::File& newFolder) { folder = newFolder; }
+    [[nodiscard]] juce::File userFolder() const { return folder.getChildFile("User"); }
+    [[nodiscard]] bool isReadOnly(const juce::File& file) const { return file.isAChildOf(factoryFolder()); }
+    // Creates Factory, User and Factory/Init if missing
+    void setFolder(const juce::File& newFolder);
 
-    [[nodiscard]] static juce::Array<juce::File> subfoldersOf(const juce::File& directory);
+    // Sorted by name, Factory and User first
+    [[nodiscard]] juce::Array<juce::File> subfoldersOf(const juce::File& directory) const;
     [[nodiscard]] static juce::Array<juce::File> presetsIn(const juce::File& directory);
     // Menu order
     [[nodiscard]] std::vector<juce::File> allPresets() const;
@@ -47,6 +56,9 @@ private:
         bool operator==(const Sound&) const = default;
     };
 
+    [[nodiscard]] juce::File factoryFolder() const { return folder.getChildFile("Factory"); }
+    [[nodiscard]] juce::File initFile() const { return factoryFolder().getChildFile(juce::String("Init") + extension); }
+    void collect(const juce::File& directory, std::vector<juce::File>& out, int depth) const;
     [[nodiscard]] Sound currentSound() const;
     [[nodiscard]] Sound initSound() const;
     void apply(const Sound& sound);

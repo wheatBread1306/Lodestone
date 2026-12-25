@@ -14,16 +14,17 @@ namespace Gui
         }
 
         // Item id = index in files + 1
-        void addPresets(juce::PopupMenu& menu, const juce::File& directory, const juce::File& current,
+        void addPresets(juce::PopupMenu& menu, const PresetBank& bank, const juce::File& directory,
                         std::vector<juce::File>& files, const int depth)
         {
+            const auto current = bank.getCurrent();
             if (depth < 8)
-                for (const auto& sub : PresetBank::subfoldersOf(directory))
+                for (const auto& sub : bank.subfoldersOf(directory))
                 {
                     juce::PopupMenu child;
-                    addPresets(child, sub, current, files, depth + 1);
-                    if (child.getNumItems() > 0)
-                        menu.addSubMenu(sub.getFileName(), std::move(child), true, nullptr, current.isAChildOf(sub));
+                    addPresets(child, bank, sub, files, depth + 1);
+                    const bool filled = child.getNumItems() > 0;
+                    menu.addSubMenu(sub.getFileName(), std::move(child), filled, nullptr, current.isAChildOf(sub));
                 }
             for (const auto& file : PresetBank::presetsIn(directory))
             {
@@ -104,7 +105,7 @@ namespace Gui
     {
         juce::PopupMenu menu;
         std::vector<juce::File> files;
-        addPresets(menu, bank.getFolder(), bank.getCurrent(), files, 0);
+        addPresets(menu, bank, bank.getFolder(), files, 0);
         const int first = static_cast<int>(files.size()) + 1;
         if (!files.empty())
             menu.addSeparator();
@@ -137,7 +138,7 @@ namespace Gui
 
     void PresetBar::save()
     {
-        if (const auto file = bank.getCurrent(); file == juce::File{})
+        if (const auto file = bank.getCurrent(); bank.isReadOnly(file))
             saveAs();
         else
             write(file);
@@ -146,13 +147,14 @@ namespace Gui
     void PresetBar::saveAs()
     {
         const auto current = bank.getCurrent();
-        const auto folder = bank.getFolder();
-        if (current == juce::File{} && !folder.createDirectory().wasOk())
+        const auto folder = bank.userFolder();
+        const bool fromFactory = bank.isReadOnly(current);
+        if (fromFactory && !folder.createDirectory().wasOk())
         {
             tell("Could not create the preset folder.");
             return;
         }
-        chooser = std::make_unique<juce::FileChooser>("Save Preset", current == juce::File{} ? folder : current,
+        chooser = std::make_unique<juce::FileChooser>("Save Preset", fromFactory ? folder : current,
                                                       juce::String("*") + PresetBank::extension);
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                              | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& c)
@@ -175,7 +177,9 @@ namespace Gui
 
     void PresetBar::write(const juce::File& file)
     {
-        if (!bank.save(file))
+        if (bank.isReadOnly(file))
+            tell("Presets in Factory cannot be changed. Save to User or another folder.");
+        else if (!bank.save(file))
             tell("Could not save \"" + file.getFileName() + "\".");
         refresh();
     }

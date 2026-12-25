@@ -19,7 +19,7 @@ void LodestoneAudioProcessorEditor::Look::drawCornerResizer(juce::Graphics& g, c
         g.fillRect(w - i * step, h - (4 - i) * step, std::max(1, step / 2), (4 - i) * step - step / 2);
 }
 
-void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, const bool isSeparator, bool,
+void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, const bool isSeparator, const bool isActive,
                                                           const bool isHighlighted, const bool isTicked, const bool hasSubMenu,
                                                           const juce::String& text, const juce::String&,
                                                           const juce::Drawable*, const juce::Colour*)
@@ -36,7 +36,9 @@ void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, c
         const float unit = static_cast<float>(area.getHeight()) / Gui::menuItemHeight;
         Gui::fillRounded(g, area.toFloat().reduced(5.0f * unit, 0.0f), 4.0f * unit);
     }
-    g.setColour(findColour(isHighlighted ? juce::PopupMenu::highlightedTextColourId : juce::PopupMenu::textColourId));
+    const auto colour = !isActive ? Gui::Colours::textDim
+                                  : findColour(isHighlighted ? juce::PopupMenu::highlightedTextColourId : juce::PopupMenu::textColourId);
+    g.setColour(colour);
 
     auto r = area;
     const auto mark = r.removeFromLeft(area.getHeight());
@@ -50,7 +52,7 @@ void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, c
         const float half = end.getHeight() * 0.16f;
         Gui::fillTaper(g, {.left = end.getCentreX() - half * 0.8f, .right = end.getCentreX() + half * 0.8f,
                            .centreY = end.getCentreY(), .leftHalf = half, .rightHalf = 0.0f},
-                       findColour(isHighlighted ? juce::PopupMenu::highlightedTextColourId : juce::PopupMenu::textColourId));
+                       colour);
     }
     g.drawText(text, r, juce::Justification::centredLeft, false);
 }
