@@ -64,7 +64,8 @@ namespace Gui
         enum class Part { none, root, scale };
 
         void timerCallback() override;
-        [[nodiscard]] juce::Font titleFont() const { return font(32.0f, scale, Weight::medium); }
+        [[nodiscard]] juce::String titleText() const;
+        [[nodiscard]] juce::Font titleFont() const;     // shrinks to fit
         [[nodiscard]] Part partAt(float x) const;
         void setHovered(Part part);
 
@@ -89,7 +90,7 @@ namespace Gui
         SegmentedChoice mode;
         LaneView lanes;
         PianoKeys keys;
-        Fader amount;
+        WideSlider amount;
         float scale = 1.0f;
     };
 }

@@ -27,6 +27,9 @@ namespace Gui
     inline constexpr int baseWidth = 900;
     inline constexpr int baseHeight = 560;
 
+    // Shared by both pages, relative to the page
+    inline const juce::Rectangle<float> graphArea{44.0f, 12.0f, 836.0f, 270.0f};
+
     // Base length -> pixels, for lengths >= 0
     [[nodiscard]] inline int scaled(const float length, const float scale) noexcept
     {

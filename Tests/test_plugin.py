@@ -112,9 +112,9 @@ class Plugin:
 
 
 # Positions in the 900 x 560 editor
-TAB = {"Snap": (165, 25), "Tone": (230, 25)}
+TAB = {"Snap": (145, 25), "Tone": (208, 25)}
 HEADING = {"Gate": (66, 400), "Comp": (276, 400), "Sat": (650, 400)}
-KEY = [44 + 712 * (n + 0.5) / 12 for n in range(12)]
+KEY = [44 + 836 * (n + 0.5) / 12 for n in range(12)]
 
 
 def graph(hz, level):
@@ -328,21 +328,23 @@ class EditorTest(unittest.TestCase):
 
     def test_snap_page(self):
         with Plugin() as p:
-            p.click((KEY[2], 520))
+            p.click((KEY[2], 430))
             self.assertEqual(p.get("root"), 2)
-            p.click((KEY[6], 450))
+            p.click((KEY[6], 380))
             self.assertEqual(p.get("root"), 6)
-            p.click((KEY[1], 530))                                      # gap below a black key
+            p.click((KEY[1], 430))                                      # gap below a black key
             self.assertEqual(p.get("root"), 6)
-            p.drag((838, 200), (838, 410))
+            p.drag((800, 520), (526, 520))                              # 548 px full range
             self.assertAlmostEqual(p.get("amount"), 50, delta=1)
-            p.click((400, 82))
+            p.drag((526, 520), (526, 470))                              # horizontal only
+            self.assertAlmostEqual(p.get("amount"), 50, delta=1)
+            p.click((308, 520))
             self.assertEqual(p.api.kp_close_menus(), 0)
-            p.click((58, 82))
+            p.click((58, 520))
             self.assertEqual(p.api.kp_close_menus(), 1)
-            p.click((730, 82))
+            p.click((131, 479))
             self.assertEqual(p.get("mode"), 1)
-            p.click((KEY[0], 520))                                      # ignored in MIDI mode
+            p.click((KEY[0], 430))                                      # ignored in MIDI mode
             self.assertEqual(p.get("root"), 6)
             p.drag((680, 25), (640, 25))
             self.assertAlmostEqual(p.get("mix"), 80, delta=1)

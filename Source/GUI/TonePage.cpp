@@ -220,7 +220,7 @@ namespace Gui
             c.setUiScale(scale);
             c.setBounds(scaled(r, scale));
         };
-        place(graph, {44.0f, 12.0f, 836.0f, 270.0f});
+        place(graph, graphArea);
         place(range, {44.0f - RangeBar::margin, 284.0f, 836.0f + 2.0f * RangeBar::margin, 34.0f});
 
         constexpr float first = 366.0f, second = 432.0f, height = 46.0f;

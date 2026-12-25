@@ -60,7 +60,7 @@ namespace Gui
 
         float proportion = 0.0f;
         float travel = 200.0f;          // full-range drag length, base size
-        bool verticalOnly = false;
+        bool horizontalOnly = false;
 
     private:
         void finishDrag();
@@ -96,12 +96,16 @@ namespace Gui
         juce::String label;
     };
 
-    class Fader final : public ValueControl
+    class WideSlider final : public ValueControl
     {
     public:
-        explicit Fader(juce::RangedAudioParameter& p) : ValueControl(p) { verticalOnly = true; }
-        void resized() override { travel = static_cast<float>(getHeight()) / scale - 8.0f; }
+        WideSlider(juce::RangedAudioParameter& p, juce::String labelText) : ValueControl(p), label(std::move(labelText)) { horizontalOnly = true; }
+        void resized() override { travel = static_cast<float>(getWidth()) / scale - thumb; }
         void paint(juce::Graphics& g) override;
+
+    private:
+        static constexpr float thumb = 8.0f;    // base size
+        juce::String label;
     };
 
     class Switch final : public Widget

@@ -204,6 +204,25 @@ namespace Gui
             repaint();
     }
 
+    juce::String KeyTitle::titleText() const
+    {
+        if (!midi)
+            return rootChoice.choices[root] + " " + scaleChoice.choices[scaleIndex];
+        juce::StringArray names;
+        for (int n = 0; n < 12; ++n)
+            if (hasNote(held, n))
+                names.add(noteNames[static_cast<size_t>(n)]);
+        return names.isEmpty() ? juce::String("No notes held") : names.joinIntoString(" ");
+    }
+
+    juce::Font KeyTitle::titleFont() const
+    {
+        const auto full = font(32.0f, scale, Weight::medium);
+        const float room = static_cast<float>(getWidth()) - (midi ? 4.0f : 34.0f) * scale;      // room for the arrow
+        const float width = juce::GlyphArrangement::getStringWidth(full, titleText());
+        return width > room ? font(32.0f * room / width, scale, Weight::medium) : full;
+    }
+
     KeyTitle::Part KeyTitle::partAt(const float x) const
     {
         if (midi)
@@ -231,12 +250,8 @@ namespace Gui
         g.setFont(big);
         if (midi)
         {
-            juce::StringArray names;
-            for (int n = 0; n < 12; ++n)
-                if (hasNote(held, n))
-                    names.add(noteNames[static_cast<size_t>(n)]);
-            g.setColour(names.isEmpty() ? Colours::textDim : Colours::text);
-            g.drawText(names.isEmpty() ? juce::String("No notes held") : names.joinIntoString(" "), area, juce::Justification::centredLeft, true);
+            g.setColour(held == 0 ? Colours::textDim : Colours::text);
+            g.drawText(titleText(), area, juce::Justification::centredLeft, false);
             return;
         }
 
@@ -266,7 +281,7 @@ namespace Gui
     }
 
     SnapPage::SnapPage(KeySnapAudioProcessor& p)
-        : title(p), mode(choice(p, Parameters::MODE_ID)), lanes(p), keys(p), amount(*p.apvts.getParameter(Parameters::AMOUNT_ID))
+        : title(p), mode(choice(p, Parameters::MODE_ID)), lanes(p), keys(p), amount(*p.apvts.getParameter(Parameters::AMOUNT_ID), "Amount")
     {
         setOpaque(true);
         addAndMakeVisible(title);
@@ -280,8 +295,6 @@ namespace Gui
     {
         g.fillAll(Colours::background);
         g.setColour(Colours::textDim);
-        g.setFont(font(15.0f, scale));
-        g.drawText("Amount", scaled({796.0f, 32.0f, 84.0f, 24.0f}, scale), juce::Justification::centredLeft, false);
         g.setFont(font(11.0f, scale));
         const float row = static_cast<float>(lanes.getHeight()) / static_cast<float>(LaneView::numOctaves);
         for (int i = 0; i < LaneView::numOctaves; ++i)
@@ -298,10 +311,11 @@ namespace Gui
             c.setUiScale(scale);
             c.setBounds(scaled(r, scale));
         };
-        place(title, {44.0f, 8.0f, 560.0f, 44.0f});
-        place(mode, {640.0f, 16.0f, 116.0f, 28.0f});
-        place(lanes, {44.0f, 60.0f, 712.0f, 276.0f});
-        place(keys, {44.0f, 336.0f, 712.0f, 152.0f});
-        place(amount, {791.0f, 60.0f, 94.0f, 428.0f});
+        // The page starts at y = 52 in the editor
+        place(lanes, graphArea);
+        place(keys, {44.0f, 282.0f, 836.0f, 112.0f});
+        place(mode, {44.0f, 414.0f, 116.0f, 26.0f});
+        place(title, {44.0f, 446.0f, 270.0f, 44.0f});
+        place(amount, {324.0f, 411.0f, 556.0f, 82.0f});
     }
 }

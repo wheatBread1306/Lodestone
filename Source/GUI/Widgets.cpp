@@ -81,7 +81,7 @@ namespace Gui
         if (!e.mods.isLeftButtonDown() || isTyping())
             return;
         const auto moved = e.position - std::exchange(lastPosition, e.position);
-        const float distance = (verticalOnly ? 0.0f : moved.x) - moved.y;
+        const float distance = moved.x - (horizontalOnly ? 0.0f : moved.y);
         if (distance == 0.0f)
             return;
         if (!std::exchange(dragging, true))
@@ -171,34 +171,30 @@ namespace Gui
         drawBar(g, bar.toFloat(), proportion, Colours::textDim);
     }
 
-    void Fader::paint(juce::Graphics& g)
+    void WideSlider::paint(juce::Graphics& g)
     {
         g.fillAll(background);
-        const auto area = getLocalBounds().toFloat();
-        const float overhang = 5.0f * scale, thumb = 8.0f * scale, radius = 4.0f * scale;
-        const auto slot = area.reduced(overhang, 0.0f);
-        const float top = (slot.getHeight() - thumb) * (1.0f - proportion);
+        auto area = getLocalBounds().toFloat();
+        const auto text = area.removeFromTop(34.0f * scale);
+        g.setFont(font(15.0f, scale));
+        g.setColour(Colours::textDim);
+        g.drawText(label, text, juce::Justification::centredLeft, false);
+        g.setFont(font(24.0f, scale, Weight::semiBold));
+        g.setColour(isTyping() ? Colours::accent : Colours::text);
+        g.drawText(number() + " " + unit(), text, juce::Justification::centredRight, false);
+
+        const float radius = 4.0f * scale, thumbWidth = thumb * scale;
+        const auto slot = area.reduced(0.0f, 5.0f * scale);
+        const float left = (slot.getWidth() - thumbWidth) * proportion;
         g.setColour(Colours::well);
         fillRounded(g, slot, radius);
-        g.setColour(Colours::accent);
-        fillRounded(g, slot.withTop(slot.getY() + top + thumb * 0.5f), radius);
+        if (left > 0.0f)
+        {
+            g.setColour(Colours::accent);
+            fillRounded(g, slot.withWidth(left + thumbWidth * 0.5f), radius);
+        }
         g.setColour(Colours::text);
-        fillRounded(g, {0.0f, top, area.getWidth(), thumb}, 2.0f * scale);
-
-        const float height = 40.0f * scale;
-        const bool under = top + thumb + height < slot.getHeight();
-        const juce::Rectangle<float> text{slot.getX(), under ? top + thumb + 4.0f * scale : top - height, slot.getWidth(), height};
-        g.setColour(under ? Colours::onLight : Colours::text);
-        const auto digits = number();
-        const auto big = font(32.0f, scale, Weight::semiBold), small = font(15.0f, scale, Weight::semiBold);
-        const float digitsWidth = juce::GlyphArrangement::getStringWidth(big, digits), gap = 3.0f * scale;
-        const float total = digitsWidth + gap + juce::GlyphArrangement::getStringWidth(small, "%");
-        const auto line = text.withX(text.getCentreX() - total * 0.5f);
-        g.setFont(big);
-        g.drawText(digits, line.withWidth(digitsWidth + 2.0f * scale), juce::Justification::centredLeft, false);
-        g.setFont(small);
-        g.drawText("%", line.withX(line.getX() + digitsWidth + gap).withWidth(20.0f * scale).translated(0.0f, 5.0f * scale),
-                   juce::Justification::centredLeft, false);
+        fillRounded(g, area.withX(left).withWidth(thumbWidth), 2.0f * scale);
     }
 
     Switch::Switch(juce::RangedAudioParameter& p, juce::String labelText)
