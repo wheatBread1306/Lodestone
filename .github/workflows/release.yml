@@ -32,6 +32,8 @@ jobs:
         shell: cmd
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          rem The LLVM on the runner's PATH is too old for the MSVC standard library
+          set "PATH=%VCINSTALLDIR%Tools\Llvm\x64\bin;%PATH%"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DLODESTONE_BUILD_TESTS=OFF || exit /b 1
           cmake --build build || exit /b 1
 
