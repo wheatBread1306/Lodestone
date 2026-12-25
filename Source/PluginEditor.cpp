@@ -97,9 +97,10 @@ void LodestoneAudioProcessorEditor::updateActive() { plugin.spectrumFeed().setAc
 void LodestoneAudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(Gui::Colours::background);
+    Gui::drawLogo(g, Gui::scaled({44.0f, 8.0f, 34.0f, 34.0f}, scale).toFloat());
     g.setColour(Gui::Colours::text);
-    g.setFont(Gui::font(14.0f, scale));
-    g.drawText("Lodestone", Gui::scaled({44.0f, 12.0f, 90.0f, 27.0f}, scale), juce::Justification::centredLeft, false);
+    g.setFont(Gui::font(26.0f, scale, Gui::Weight::semiBold));
+    g.drawText("Lodestone", Gui::scaled({88.0f, 8.0f, 150.0f, 34.0f}, scale), juce::Justification::centredLeft, false);
 }
 
 void LodestoneAudioProcessorEditor::resized()
@@ -110,7 +111,7 @@ void LodestoneAudioProcessorEditor::resized()
         component.setUiScale(scale);
         component.setBounds(Gui::scaled(r, scale));
     };
-    place(tabs, {128.0f, 12.0f, 124.0f, 30.0f});
+    place(tabs, {249.0f, 12.0f, 124.0f, 30.0f});
     place(mix, {620.0f, 12.0f, 116.0f, 30.0f});
     place(output, {764.0f, 12.0f, 116.0f, 30.0f});
     const auto page = getLocalBounds().withTop(Gui::scaled(52.0f, scale));

@@ -52,11 +52,13 @@ namespace Gui
     struct Typefaces final
     {
         Typefaces();
-        juce::Typeface::Ptr regular, medium, semiBold;
+        juce::Typeface::Ptr regular, medium, semiBold, logo;
     };
 
     enum class Weight { regular, medium, semiBold };
 
     // height: em size
     [[nodiscard]] juce::Font font(float height, float scale, Weight weight = Weight::regular);
+
+    void drawLogo(juce::Graphics& g, juce::Rectangle<float> r);
 }

@@ -150,6 +150,7 @@ juce_add_binary_data(LodestoneShaders
         Source/GUI/Shaders/ui.wgsl
 )
 
+# IBM Plex Sans: SIL OFL 1.1, see Source/GUI/Fonts/OFL.txt
 juce_add_binary_data(LodestoneFonts
         HEADER_NAME Fonts.h
         NAMESPACE FontData
@@ -157,6 +158,7 @@ juce_add_binary_data(LodestoneFonts
         Source/GUI/Fonts/IBMPlexSans-Medium.ttf
         Source/GUI/Fonts/IBMPlexSans-Regular.ttf
         Source/GUI/Fonts/IBMPlexSans-SemiBold.ttf
+        Source/GUI/Logo/lodestone.ttf
 )
 
 target_link_libraries(Lodestone PRIVATE

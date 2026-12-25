@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- The dark face extends under the other two so no background shows at the edges -->
+  <polygon fill="#2c5cb8" points="16,6 45,21 40,39 20,36 12,20"/>
+  <polygon fill="#f2f4f7" points="15,3 20,28 40,39 22,46 5,35 4,15"/>
+  <polygon fill="#4c8dff" points="15,3 34,5 45,21 20,28"/>
+</svg>

@@ -6,13 +6,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace Gui
 {
     Typefaces::Typefaces()
         : regular(juce::Typeface::createSystemTypefaceFor(FontData::IBMPlexSansRegular_ttf, static_cast<size_t>(FontData::IBMPlexSansRegular_ttfSize))),
           medium(juce::Typeface::createSystemTypefaceFor(FontData::IBMPlexSansMedium_ttf, static_cast<size_t>(FontData::IBMPlexSansMedium_ttfSize))),
-          semiBold(juce::Typeface::createSystemTypefaceFor(FontData::IBMPlexSansSemiBold_ttf, static_cast<size_t>(FontData::IBMPlexSansSemiBold_ttfSize)))
+          semiBold(juce::Typeface::createSystemTypefaceFor(FontData::IBMPlexSansSemiBold_ttf, static_cast<size_t>(FontData::IBMPlexSansSemiBold_ttfSize))),
+          logo(juce::Typeface::createSystemTypefaceFor(FontData::lodestone_ttf, static_cast<size_t>(FontData::lodestone_ttfSize)))
     {
     }
 
@@ -21,6 +23,18 @@ namespace Gui
         const juce::SharedResourcePointer<Typefaces> faces;
         const auto& face = weight == Weight::regular ? faces->regular : weight == Weight::medium ? faces->medium : faces->semiBold;
         return {juce::FontOptions{face}.withPointHeight(height * scale)};
+    }
+
+    void drawLogo(juce::Graphics& g, const juce::Rectangle<float> r)
+    {
+        // One glyph per face, in SVG order
+        const juce::SharedResourcePointer<Typefaces> faces;
+        g.setFont(juce::Font{juce::FontOptions{faces->logo}.withPointHeight(r.getHeight())});
+        for (const auto& [face, colour] : {std::pair{"A", Colours::accentDeep}, std::pair{"B", Colours::text}, std::pair{"C", Colours::accent}})
+        {
+            g.setColour(colour);
+            g.drawText(face, r, juce::Justification::centred, false);
+        }
     }
 
     void fillRounded(juce::Graphics& g, const juce::Rectangle<float> r, float radius)
