@@ -1,0 +1,80 @@
+# git tag v1.0.0 && git push origin v1.0.0
+# The tag must match the project version in CMakeLists.txt.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows }
+          - { os: macos-latest, name: macOS }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check tag matches version
+        shell: bash
+        run: |
+          version=$(sed -nE 's/^project\(Lodestone VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DLODESTONE_BUILD_TESTS=OFF || exit /b 1
+          cmake --build build || exit /b 1
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DLODESTONE_BUILD_TESTS=OFF
+          cmake --build build --parallel
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $out = 'build/Lodestone_artefacts/Release'
+          Compress-Archive "$out/VST3/Lodestone.vst3", "$out/Standalone/Lodestone.exe", LICENSE, THIRD_PARTY_NOTICES.txt "Lodestone-$env:GITHUB_REF_NAME-Windows.zip"
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir package
+          cp -R build/Lodestone_artefacts/Release/VST3/Lodestone.vst3 build/Lodestone_artefacts/Release/Standalone/Lodestone.app LICENSE THIRD_PARTY_NOTICES.txt package
+          codesign --force --deep --sign - package/Lodestone.vst3 package/Lodestone.app
+          lipo package/Lodestone.vst3/Contents/MacOS/Lodestone -verify_arch arm64 x86_64
+          ditto -c -k package "Lodestone-$GITHUB_REF_NAME-macOS.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: Lodestone-*.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" Lodestone-*.zip --title "$GITHUB_REF_NAME" --notes "" --verify-tag
