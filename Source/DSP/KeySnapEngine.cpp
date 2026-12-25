@@ -253,7 +253,11 @@ namespace KeySnap
                 subtract(spectrum, deltaSpectrum, bins);
             // Later stages still run, so the display and their state stay valid
             if (settings.delta != Delta::off)
+            {
                 copyBins(deltaSpectrum, spectrum, bins);
+                if (shown != nullptr)
+                    writePower(spectrum, c, bins, shown->deltaOutput);
+            }
         }
         compWasOn = settings.compOn;
 
@@ -261,6 +265,7 @@ namespace KeySnap
         {
             if (!settings.compOn)
                 std::fill_n(shown->compGain.data(), bins, 1.0f);
+            shown->delta = settings.delta;
             shown->layout = layout;
             spectrumFeed.publish();
         }

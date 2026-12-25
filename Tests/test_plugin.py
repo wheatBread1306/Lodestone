@@ -154,6 +154,17 @@ class PluginTest(unittest.TestCase):
             y = p.process(x, bypassed=True)
         np.testing.assert_array_equal(y[:, 8192:], x[:, 4096:-4096])
 
+    def test_delta_of_a_stage_that_is_off_does_nothing(self):
+        x = np.random.default_rng(1).uniform(-0.1, 0.1, (2, 40000)).astype(np.float32)
+        settings = dict(gateThreshold=-30, compThreshold=-60, satDrive=20)
+        for delta, name in ((1, "gateOn"), (2, "compOn"), (3, "satOn")):
+            outputs = []
+            for value in (delta, 0):
+                with Plugin(**settings, **{name: 0}, delta=value) as p:
+                    outputs.append(p.process(x))
+            np.testing.assert_array_equal(*outputs, name)
+            self.assertGreater(np.abs(outputs[0]).max(), 0.001)
+
     def test_gate_switch(self):
         x = np.random.default_rng(1).uniform(-0.1, 0.1, (2, 40000)).astype(np.float32)
         outputs = []
@@ -361,7 +372,7 @@ class EditorTest(unittest.TestCase):
         p = self.tone()
         p.click((108, 398))
         self.assertEqual(p.get("gateOn"), 0)
-        for x, wanted in ((190, 1), (442, 2), (866, 3), (866, 0)):      # only one at a time
+        for x, wanted in ((190, 1), (568, 2), (866, 3), (866, 0)):      # only one at a time
             p.click((x, 398))
             self.assertEqual(p.get("delta"), wanted)
 

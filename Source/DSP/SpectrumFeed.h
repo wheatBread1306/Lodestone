@@ -14,6 +14,8 @@ namespace KeySnap
         BinArray compInput, compOutput;     // output includes makeup
         BinArray satOutput;                 // includes level
         BinArray compGain;      // linear, without makeup, lower of left and right
+        BinArray deltaOutput;               // unused when delta is off
+        Delta delta = Delta::off;
         FftLayout layout{};
     };
 

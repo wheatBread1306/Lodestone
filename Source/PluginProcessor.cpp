@@ -124,6 +124,12 @@ KeySnap::KeySnapEngine::Settings KeySnapAudioProcessor::readSettings() const noe
     const auto index = [value](const std::atomic<float>& p) { return static_cast<int>(value(p)); };
     const auto isOn = [value](const std::atomic<float>& p) { return value(p) > 0.5f; };
 
+    // Ignore Delta for a stage that is off
+    auto delta = static_cast<KeySnap::Delta>(index(raw.delta));
+    if ((delta == KeySnap::Delta::gate && !isOn(raw.gateOn)) || (delta == KeySnap::Delta::comp && !isOn(raw.compOn))
+        || (delta == KeySnap::Delta::sat && !isOn(raw.satOn)))
+        delta = KeySnap::Delta::off;
+
     return {
         .mode = static_cast<KeySnap::TargetMode>(index(raw.mode)),
         .keyMask = KeySnap::NoteTarget::scaleMask(index(raw.root), static_cast<KeySnap::Scale>(index(raw.scale))),
@@ -144,7 +150,7 @@ KeySnap::KeySnapEngine::Settings KeySnapAudioProcessor::readSettings() const noe
         .driveDb = value(raw.satDrive),
         .satShape = static_cast<KeySnap::SaturatorShape>(index(raw.satShape)),
         .satLevelDb = value(raw.satLevel),
-        .delta = static_cast<KeySnap::Delta>(index(raw.delta)),
+        .delta = delta,
         .mix = value(raw.mix) * 0.01f,
         .outputDb = value(raw.output)
     };

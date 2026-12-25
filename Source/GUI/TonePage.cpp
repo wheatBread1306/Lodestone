@@ -243,10 +243,10 @@ namespace Gui
         place(satShape, {632.0f, second, 248.0f, 58.0f});
         place(gateOn, {94.0f, 336.0f, 30.0f, 20.0f});
         place(gateDelta, {128.0f, 336.0f, 76.0f, 20.0f});
-        place(compDelta, {376.0f, 336.0f, 80.0f, 20.0f});
+        place(compDelta, {502.0f, 336.0f, 80.0f, 20.0f});
         place(satDelta, {800.0f, 336.0f, 80.0f, 20.0f});
         place(compOn, {312.0f, 336.0f, 30.0f, 20.0f});
-        place(compSidechain, {462.0f, 336.0f, 120.0f, 20.0f});
+        place(compSidechain, {362.0f, 336.0f, 120.0f, 20.0f});
         place(satOn, {670.0f, 336.0f, 30.0f, 20.0f});
     }
 }

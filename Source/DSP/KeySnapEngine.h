@@ -14,8 +14,6 @@
 
 namespace KeySnap
 {
-    enum class Delta { off, gate, comp, sat };
-
     // Whole signal path, JUCE-free. Too large for the stack.
     class KeySnapEngine final
     {
@@ -34,7 +32,7 @@ namespace KeySnap
             float driveDb = 0.0f;
             SaturatorShape satShape = SaturatorShape::soft;
             float satLevelDb = 0.0f;
-            Delta delta = Delta::off;
+            Delta delta = Delta::off;                   // ignores Mix unless off
             float mix = 1.0f;
             float outputDb = 0.0f;
         };

@@ -62,6 +62,7 @@ namespace Gui
         Levels input{}, shape{};
         Levels reduction{};             // Comp only, from the top
         KeySnap::Stage stage = KeySnap::Stage::comp;
+        bool delta = false;             // shape holds the delta instead of the output
 
         KeySnap::Contour line{};        // y in dB
         float low = 0.0f, high = 1.0f;  // low <= high

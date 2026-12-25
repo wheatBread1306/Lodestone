@@ -32,6 +32,7 @@ namespace Gui
     /**
      * Levels and contour of the selected stage. The contour is an offset to Threshold (Drive for Sat).
      * Click the line to add a point, double-click elsewhere, right-click to remove.
+     * Right- or double-click resets an end point to 0 dB.
      */
     class ToneView final : public juce::Component
     {

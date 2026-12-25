@@ -127,6 +127,7 @@ KEYSNAP_API int ks_track_peaks(KeySnapEngine* e, const int mask, const float amo
     return static_cast<int>(tracker.tracks().size());
 }
 
+// Runs ToneLevels for 1 s on the last frame. 240 values each: input, gated, comp in, comp out, sat out, reduction, delta.
 KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, float* dest)
 {
     static_cast<void>(e->feed().pull());
@@ -136,7 +137,7 @@ KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, float* dest)
         levels.observe(e->feed().readBuffer());
         levels.advance(1.0f / 60.0f);
     }
-    for (const auto* v : {&levels.input(), &levels.kept(), &levels.compInput(), &levels.compOutput(), &levels.satOutput(), &levels.reduction()})
+    for (const auto* v : {&levels.input(), &levels.kept(), &levels.compInput(), &levels.compOutput(), &levels.satOutput(), &levels.reduction(), &levels.deltaOutput()})
         dest = std::copy(v->begin(), v->end(), dest);
 }
 

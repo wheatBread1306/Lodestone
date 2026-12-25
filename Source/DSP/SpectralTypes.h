@@ -38,6 +38,9 @@ namespace KeySnap
         }
     };
 
+    // Outputs what the stage removed (before - after). Comp excludes makeup. Same order as Stage from 1.
+    enum class Delta { off, gate, comp, sat };
+
     // [begin, end); bins outside are left untouched
     struct BinRange final
     {

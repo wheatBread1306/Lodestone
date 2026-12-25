@@ -29,6 +29,11 @@ namespace Gui
         power(frame.compInput, compInputTrack);
         power(frame.compOutput, compOutputTrack);
         power(frame.satOutput, satOutputTrack);
+        currentDelta = frame.delta;
+        if (currentDelta != KeySnap::Delta::off)
+            power(frame.deltaOutput, deltaTrack);
+        else
+            deltaTrack.goal.fill(deltaTrack.rest);
 
         toDecibels(frame.compGain.data(), bins.data(), -6.0206f, 1.0e-7f, count);
         spread(frame.layout, reductionTrack.goal);
@@ -78,7 +83,7 @@ namespace Gui
     void ToneLevels::advance(const float seconds)
     {
         sinceFrame += seconds;
-        for (auto* track : {&inputTrack, &keptTrack, &compInputTrack, &compOutputTrack, &satOutputTrack, &reductionTrack})
+        for (auto* track : {&inputTrack, &keptTrack, &compInputTrack, &compOutputTrack, &satOutputTrack, &deltaTrack, &reductionTrack})
         {
             if (sinceFrame > 0.2f)      // stopped
                 track->goal.fill(track->rest);

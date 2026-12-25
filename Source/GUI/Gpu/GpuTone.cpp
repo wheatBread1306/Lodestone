@@ -56,7 +56,7 @@ namespace Gpu
         const auto width = static_cast<float>(job.area.getWidth()), height = static_cast<float>(job.area.getHeight());
         const float scale = state.uiScale * job.scale;
 
-        const bool gate = state.stage == KeySnap::Stage::gate;
+        const bool gate = state.stage == KeySnap::Stage::gate, sat = state.stage == KeySnap::Stage::sat;
         const auto lane = ToneScale::laneOf(state.stage);
 
         ParamsData p{};
@@ -72,7 +72,7 @@ namespace Gpu
         p.lineCount = static_cast<float>(state.line.count);
         p.bandEdgeWidth = ToneScale::bandEdge * scale;
         p.outlineHalfWidth = gate ? -1.0f : ToneScale::outlineHalfWidth * scale;
-        p.difference = state.stage == KeySnap::Stage::sat ? 1.0f : 0.0f;
+        p.difference = sat && !state.delta ? 1.0f : 0.0f;
         for (size_t k = 0; k < static_cast<size_t>(state.line.count); ++k)
             p.points[k] = {state.line.points[k].position * width, lane.lineHeightOf(state.line.points[k].decibels) * height};
         const std::array sources{&state.input, &state.shape, &state.reduction};
@@ -86,7 +86,7 @@ namespace Gpu
         };
         set(background, Colours::well);
         set(gated, gate ? Colours::silhouetteGated : Colours::well);     // Comp and Sat outline their input
-        set(silhouette, gate ? Colours::accent : Colours::silhouette);
+        set(silhouette, gate ? Colours::accent : sat && state.delta ? Colours::reduction : Colours::silhouette);
         set(band, Colours::reduction);
         set(bandEdge, Colours::accent);
         set(zeroLine, Colours::zeroLine);
