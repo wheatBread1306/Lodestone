@@ -18,7 +18,7 @@ namespace Gpu
         explicit EditorSurface(juce::Component& targetComponent);
         ~EditorSurface() override;
 
-        // LODESTONE_GPU: 0 = off, 1 = on. Unset: Windows only.
+        // LODESTONE_GPU: 0 = off, 1 = on. Unset: Windows and macOS.
         [[nodiscard]] static bool isEnabled();
 
     private:

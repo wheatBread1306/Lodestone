@@ -35,10 +35,10 @@ namespace Gpu
         const auto value = juce::SystemStats::getEnvironmentVariable("LODESTONE_GPU", {});
         if (value.isNotEmpty())
             return value.getIntValue() != 0;
-       #if JUCE_WINDOWS
+       #if JUCE_WINDOWS || JUCE_MAC
         return true;
        #else
-        return false; // juce-webgpu is only verified on Windows
+        return false; // juce-webgpu has no native surface here
        #endif
     }
 
