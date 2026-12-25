@@ -68,6 +68,12 @@ namespace KeySnap
         SpectrumFeed& feed() noexcept { return spectrumFeed; }
         [[nodiscard]] const FftLayout& fftLayout() const noexcept { return layout; }
 
+        // Tests only: read while the audio thread is stopped
+        [[nodiscard]] size_t channelCount() const noexcept { return channels; }
+        [[nodiscard]] const Spectrum& spectrum(const size_t channel) const noexcept { return mainSpectra[channel]; }
+        [[nodiscard]] const BinArray& gateGains(const size_t channel) const noexcept { return gates[channel].gains(); }
+        [[nodiscard]] const BinArray& compGains(const size_t channel) const noexcept { return compressors[channel].gains(); }
+
         [[nodiscard]] NoteMask heldMask() const noexcept { return displayMask.load(std::memory_order_relaxed); }
 
     private:

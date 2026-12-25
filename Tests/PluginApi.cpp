@@ -19,6 +19,7 @@ namespace
         KeySnapAudioProcessor processor;
         juce::MidiBuffer midi;
         std::unique_ptr<juce::AudioProcessorEditor> editor;     // never on the desktop
+        juce::Component::SafePointer<juce::Component> clicked;
     };
 
     juce::AudioProcessorEditor& editorOf(Host& h)
@@ -121,6 +122,7 @@ KEYSNAP_API void kp_mouse(Host* h, const float x, const float y, const float toX
 {
     auto& editor = editorOf(*h);
     auto* target = editor.getComponentAt(juce::Point<float>(x, y));
+    h->clicked = target;
     const auto down = target->getLocalPoint(&editor, juce::Point<float>(x, y));
     const auto to = target->getLocalPoint(&editor, juce::Point<float>(toX, toY));
     const juce::ModifierKeys buttons(rightButton != 0 ? juce::ModifierKeys::rightButtonModifier
@@ -132,6 +134,8 @@ KEYSNAP_API void kp_mouse(Host* h, const float x, const float y, const float toX
         return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), position, buttons, 0.0f, 0.0f, 0.0f,
                                 0.0f, 0.0f, target, target, now, down, now, click, dragged);
     };
+    if (clicks == 0)
+        target->mouseMove(event(down, 0, false));
     for (int click = 1; click <= clicks; ++click)
     {
         target->mouseDown(event(down, click, false));
@@ -142,6 +146,17 @@ KEYSNAP_API void kp_mouse(Host* h, const float x, const float y, const float toX
             target->mouseDoubleClick(event(to, click, moves));
     }
 }
+
+// \r = Enter, \x1b = Esc
+KEYSNAP_API void kp_type(Host* h, const char* text)
+{
+    for (; *text != 0; ++text)
+        h->clicked->keyPressed(*text == '\r' ? juce::KeyPress(juce::KeyPress::returnKey) : *text == '\x1b' ? juce::KeyPress(juce::KeyPress::escapeKey)
+                               : juce::KeyPress(*text, juce::ModifierKeys(), static_cast<juce::juce_wchar>(*text)));
+}
+
+// 1 if a menu was open
+KEYSNAP_API int kp_close_menus() { return juce::PopupMenu::dismissAllActiveMenus() ? 1 : 0; }
 
 KEYSNAP_API void kp_snapshot(Host* h, const char* path, const float scale)
 {

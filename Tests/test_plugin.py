@@ -30,6 +30,8 @@ def _load():
             ("kp_get_contour", ct.c_int, [host, ct.c_int, FP]),
             ("kp_load_contour_text", None, [host, ct.c_char_p, ct.c_char_p]),
             ("kp_mouse", None, [host, *[ct.c_float] * 4, ct.c_int, ct.c_int]),
+            ("kp_type", None, [host, ct.c_char_p]),
+            ("kp_close_menus", ct.c_int, []),
             ("kp_snapshot", None, [host, ct.c_char_p, ct.c_float]),
             ("kp_copy_state", None, [host, host])):
         function = getattr(api, name)
@@ -53,6 +55,7 @@ class Plugin:
 
     def __exit__(self, *_):
         self.api.kp_destroy(self.handle)
+        self.handle = None
 
     def set(self, **values):
         for name, value in values.items():
@@ -69,6 +72,9 @@ class Plugin:
     def drag(self, start, end, clicks=1, right=0):
         self.api.kp_mouse(self.handle, *start, *end, clicks, right)
 
+    def hover(self, at):
+        self.drag(at, at, clicks=0)
+
     def click(self, at):
         self.drag(at, at)
 
@@ -77,6 +83,9 @@ class Plugin:
 
     def right_click(self, at):
         self.drag(at, at, right=1)
+
+    def type(self, text):
+        self.api.kp_type(self.handle, text.encode())
 
     def snapshot(self, path, scale=1.0):
         self.api.kp_snapshot(self.handle, str(path).encode(), scale)
@@ -103,11 +112,13 @@ class Plugin:
 
 
 # Positions in the 900 x 560 editor
-HEADING = {"GATE": (230, 446), "COMP": (332, 446), "SAT": (612, 446)}
+TAB = {"Snap": (165, 25), "Tone": (230, 25)}
+HEADING = {"Gate": (66, 400), "Comp": (276, 400), "Sat": (650, 400)}
+KEY = [44 + 712 * (n + 0.5) / 12 for n in range(12)]
 
 
-def spectrum(hz, level):
-    return 46 + 834 * np.log10(hz / 20) / 3, 48 + 322 * level / -120
+def graph(hz, level):
+    return 44 + 836 * np.log10(hz / 20) / 3, 64 + 270 * (0.5 - level / 96)
 
 
 def note_on(note):
@@ -233,6 +244,12 @@ class PluginTest(unittest.TestCase):
 
 class EditorTest(unittest.TestCase):
 
+    def tone(self, **values):
+        p = Plugin(**values)
+        self.addCleanup(p.__exit__)
+        p.click(TAB["Tone"])
+        return p
+
     def assertPoints(self, plugin, stage, expected):
         got = [(20 * 1000 ** x, y) for x, y in plugin.contour(stage)]
         self.assertEqual(len(got), len(expected), got)
@@ -241,55 +258,94 @@ class EditorTest(unittest.TestCase):
             self.assertAlmostEqual(level, wanted_level, delta=0.3)
 
     def test_points(self):
-        with Plugin(compThreshold=-40) as p:
-            p.double_click(spectrum(200, -30))
-            p.double_click(spectrum(2000, -60))
-            p.double_click(spectrum(600, -40))
-            self.assertPoints(p, 1, [(20, 0), (200, 10), (600, 0), (2000, -20), (20000, 0)])
-            p.drag(spectrum(600, -40), spectrum(900, -20))
-            self.assertPoints(p, 1, [(20, 0), (200, 10), (900, 20), (2000, -20), (20000, 0)])
-            p.drag(spectrum(900, -20), spectrum(9000, -20))                      # stops at the neighbour
-            self.assertPoints(p, 1, [(20, 0), (200, 10), (2000, 20), (2000, -20), (20000, 0)])
-            p.right_click(spectrum(200, -30))
-            p.right_click(spectrum(20, -40))                                     # end points stay
-            self.assertPoints(p, 1, [(20, 0), (2000, 20), (2000, -20), (20000, 0)])
-            p.drag(spectrum(20, -40), spectrum(300, -100))                       # vertical only, stops at -48 dB
-            self.assertPoints(p, 1, [(20, -48), (2000, 20), (2000, -20), (20000, 0)])
-            self.assertAlmostEqual(p.get("compThreshold"), -40, delta=0.01)
+        p = self.tone(compThreshold=-40)
+        p.double_click(graph(200, 20))                                  # off the line
+        p.drag(graph(632.5, 15), graph(2000, -20))                      # on the line: press and drag
+        self.assertPoints(p, 1, [(20, 0), (200, 20), (2000, -20), (20000, 0)])
+        p.click(graph(632.5, 0))                                        # a click also adds
+        self.assertPoints(p, 1, [(20, 0), (200, 20), (632.5, 0), (2000, -20), (20000, 0)])
+        p.drag(graph(632.5, 0), graph(9000, 5))                         # stops at the neighbour
+        self.assertPoints(p, 1, [(20, 0), (200, 20), (2000, 5), (2000, -20), (20000, 0)])
+        p.right_click(graph(200, 20))
+        p.right_click(graph(21, 0))                                     # end points stay
+        self.assertPoints(p, 1, [(20, 0), (2000, 5), (2000, -20), (20000, 0)])
+        p.drag(graph(21, 0), graph(300, -90))                           # vertical only, stops at -48 dB
+        self.assertPoints(p, 1, [(20, -48), (2000, 5), (2000, -20), (20000, 0)])
+        self.assertAlmostEqual(p.get("compThreshold"), -40, delta=0.01)
 
-    def test_line_drag_moves_the_bar(self):
-        with Plugin(compThreshold=-40) as p:
-            p.double_click(spectrum(200, -30))
-            p.drag(spectrum(20000 / 2 ** 3, -40 + 10 * 3 / np.log2(100)), spectrum(20000 / 2 ** 3, -60 + 10 * 3 / np.log2(100)))
-            self.assertAlmostEqual(p.get("compThreshold"), -60, delta=0.1)
-            self.assertPoints(p, 1, [(20, 0), (200, 10), (20000, 0)])
+    def test_threshold_and_line_are_independent(self):
+        p = self.tone(compThreshold=-40)
+        p.drag(graph(500, 0), graph(500, 20))
+        before = p.contour(1)
+        p.drag((300, 438), (340, 438))
+        self.assertAlmostEqual(p.get("compThreshold"), -24, delta=0.2)
+        np.testing.assert_array_equal(p.contour(1), before)
 
     def test_at_most_16_points(self):
-        with Plugin(compThreshold=-40) as p:
-            for i in range(20):
-                p.double_click(spectrum(30 * 1.35 ** i, -20 - 60 * (i % 2)))
-            self.assertEqual(len(p.contour(1)), 16)
+        p = self.tone()
+        for i in range(20):
+            p.double_click(graph(30 * 1.35 ** i, 25 - 50 * (i % 2)))
+        self.assertEqual(len(p.contour(1)), 16)
 
-    def test_saturator_line(self):
-        def at(hz, level):
-            return spectrum(hz, -60 + level * 60 / 72)
-        with Plugin(satDrive=20, compThreshold=-45, gateThreshold=-70) as p:
-            p.click(HEADING["SAT"])
-            p.double_click(spectrum(200, -45))
-            self.assertPoints(p, 2, [(20, 0), (200, -2), (20000, 0)])
-            p.drag(at(200, 18), at(400, 80))
-            self.assertPoints(p, 2, [(20, 0), (400, 24), (20000, 0)])
-            self.assertEqual(len(p.contour(1)), 2)
-            p.click(HEADING["GATE"])
-            p.double_click(spectrum(200, -30))
-            self.assertPoints(p, 0, [(20, 0), (200, 40), (20000, 0)])
+    def test_selecting_a_stage(self):
+        p = self.tone()
+        p.click(HEADING["Sat"])
+        p.double_click(graph(200, 40))                                  # Sat is limited to 24 dB
+        self.assertPoints(p, 2, [(20, 0), (200, 24), (20000, 0)])
+        p.click(HEADING["Gate"])
+        p.double_click(graph(200, -30))
+        self.assertPoints(p, 0, [(20, 0), (200, -30), (20000, 0)])
+        p.click(graph(120, 24 * np.log10(6)))
+        self.assertEqual([len(p.contour(s)) for s in range(3)], [3, 2, 3])
+        p.double_click(graph(2000, -40))
+        self.assertEqual([len(p.contour(s)) for s in range(3)], [3, 2, 4])
 
-    def test_unselected_line_moves_when_dragged(self):
-        with Plugin(gateThreshold=-60, compThreshold=-30) as p:
-            p.drag(spectrum(500, -60), spectrum(500, -50))
-            self.assertAlmostEqual(p.get("gateThreshold"), -50, delta=0.1)
-            p.double_click(spectrum(200, -90))
-            self.assertEqual([len(p.contour(s)) for s in range(3)], [3, 2, 2])
+    def test_values(self):
+        p = self.tone(compThreshold=-40, satOn=0)
+        p.drag((300, 438), (300, 418))                                  # vertical works too
+        self.assertAlmostEqual(p.get("compThreshold"), -32, delta=0.2)
+        p.double_click((300, 438))
+        self.assertAlmostEqual(p.get("compThreshold"), 0, delta=0.01)
+        p.right_click((300, 438))
+        p.type("-12.5\r")
+        self.assertAlmostEqual(p.get("compThreshold"), -12.5, delta=0.01)
+        p.right_click((300, 438))
+        p.type("-70\x1b")                                               # Esc cancels
+        self.assertAlmostEqual(p.get("compThreshold"), -12.5, delta=0.01)
+        p.click((685, 398))
+        self.assertEqual(p.get("satOn"), 1)
+        p.click((857, 500))
+        self.assertEqual(p.get("satShape"), 4)
+
+    def test_range_handles(self):
+        p = self.tone()
+        p.drag((44, 340), graph(200, 0)[:1] + (340,))
+        self.assertAlmostEqual(p.get("rangeLow") / 200, 1, delta=0.02)
+        p.drag((880, 340), graph(5000, 0)[:1] + (340,))
+        self.assertAlmostEqual(p.get("rangeHigh") / 5000, 1, delta=0.02)
+        p.double_click(graph(200, 0)[:1] + (340,))
+        self.assertAlmostEqual(p.get("rangeLow"), 20, delta=0.01)
+
+    def test_snap_page(self):
+        with Plugin() as p:
+            p.click((KEY[2], 520))
+            self.assertEqual(p.get("root"), 2)
+            p.click((KEY[6], 450))
+            self.assertEqual(p.get("root"), 6)
+            p.click((KEY[1], 530))                                      # gap below a black key
+            self.assertEqual(p.get("root"), 6)
+            p.drag((838, 200), (838, 410))
+            self.assertAlmostEqual(p.get("amount"), 50, delta=1)
+            p.click((400, 82))
+            self.assertEqual(p.api.kp_close_menus(), 0)
+            p.click((58, 82))
+            self.assertEqual(p.api.kp_close_menus(), 1)
+            p.click((730, 82))
+            self.assertEqual(p.get("mode"), 1)
+            p.click((KEY[0], 520))                                      # ignored in MIDI mode
+            self.assertEqual(p.get("root"), 6)
+            p.drag((680, 25), (640, 25))
+            self.assertAlmostEqual(p.get("mix"), 80, delta=1)
 
 
 if __name__ == "__main__":

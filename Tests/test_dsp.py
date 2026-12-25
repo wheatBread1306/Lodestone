@@ -454,5 +454,52 @@ class NonFiniteTest(unittest.TestCase):
             self.assertLess(abs(cents(peak(y[0, 60000:], rate)[0], note_to_hz(60))), 1.0)   # held notes survive
 
 
+class DisplayTest(unittest.TestCase):
+    MAJOR = 0b101010110101
+
+    def tracks(self, x, rate=48000, mask=MAJOR, amount=1.0, low=20.0, high=20000.0, **settings):
+        with Engine(rate, amount=amount, **settings) as e:
+            lib.ks_feed_active(e.handle, 1)
+            y = e.process(x)
+            out = np.zeros((96, 4), np.float32)
+            return out[:lib.ks_track_peaks(e.handle, mask, amount, low, high, pointer(out))], y
+
+    def test_dots_match_the_sound(self):
+        for rate in (44100, 96000):
+            for note in (45.3, 57.6, 69.2, 80.7, 97.4):
+                with self.subTest(rate=rate, note=note):
+                    dots, y = self.tracks(stereo(sine(note_to_hz(note), rate, 1, 0.3)), rate, amount=1.0)
+                    self.assertEqual(len(dots), 1)
+                    self.assertAlmostEqual(dots[0, 0], note, delta=0.03)
+                    heard = peak(y[0, -rate // 2:], rate)[0]
+                    self.assertLess(abs(cents(heard, note_to_hz(dots[0, 0] + dots[0, 2]))), 3.0)
+                    self.assertAlmostEqual(dots[0, 3], 20 * np.log10(0.3), delta=1.5)
+
+    def test_amount_range_and_empty_mask(self):
+        x = stereo(sine(note_to_hz(61.4), 48000, 1, 0.3))
+        for options, moved in ((dict(amount=0.5), 0.3), (dict(amount=0.0), 0.0), (dict(mask=0), 0.0), (dict(high=200.0), 0.0)):
+            with self.subTest(options):
+                dots, _ = self.tracks(x, **options)
+                self.assertEqual(len(dots), 1)
+                self.assertAlmostEqual(dots[0, 2], moved, delta=0.02)
+
+    def test_quiet_or_many_peaks(self):
+        self.assertEqual(len(self.tracks(np.zeros((2, 48000), np.float32))[0]), 0)
+        noise = np.random.default_rng(9).uniform(-0.5, 0.5, (2, 48000)).astype(np.float32)
+        self.assertLessEqual(len(self.tracks(noise)[0]), 96)
+
+    def test_tone_levels_follow_the_loudest_bin(self):
+        with Engine(48000, amount=0.0, compOn=1, compThresholdDb=0.0) as e:
+            lib.ks_feed_active(e.handle, 1)
+            e.process(stereo(sine(1000.0, 48000, 1, 0.1)))
+            for stage in (GATE, COMP, SAT):
+                out = np.zeros(240, np.float32)
+                lib.ks_tone_levels(e.handle, stage, pointer(out))
+                hz = 20 * 1000 ** (np.arange(240) / 239)
+                self.assertLess(abs(np.log2(hz[out.argmax()] / 1000)), 0.1)
+                self.assertAlmostEqual(out.max(), -20, delta=1.5)      # smoothing keeps the peak level
+                self.assertLess(out[hz > 3000].max(), -80)
+
+
 if __name__ == "__main__":
     unittest.main()

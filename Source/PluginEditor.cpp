@@ -2,20 +2,12 @@
 
 #include <algorithm>
 
-namespace
-{
-    [[nodiscard]] juce::AudioParameterChoice& getChoice(KeySnapAudioProcessor& p, const char* id)
-    {
-        return *static_cast<juce::AudioParameterChoice*>(p.apvts.getParameter(id));
-    }
-}
-
 KeySnapAudioProcessorEditor::Look::Look()
 {
     setColour(juce::PopupMenu::backgroundColourId, Gui::Colours::track);
     setColour(juce::PopupMenu::textColourId, Gui::Colours::text);
     setColour(juce::PopupMenu::highlightedBackgroundColourId, Gui::Colours::accent);
-    setColour(juce::PopupMenu::highlightedTextColourId, Gui::Colours::onAccent);
+    setColour(juce::PopupMenu::highlightedTextColourId, Gui::Colours::text);
 }
 
 void KeySnapAudioProcessorEditor::Look::drawCornerResizer(juce::Graphics& g, const int w, const int h, bool, bool)
@@ -63,30 +55,24 @@ void KeySnapAudioProcessorEditor::Look::drawPopupMenuUpDownArrow(juce::Graphics&
 
 KeySnapAudioProcessorEditor::KeySnapAudioProcessorEditor(KeySnapAudioProcessor& p)
     : AudioProcessorEditor(p),
-      mode(getChoice(p, Parameters::MODE_ID)),
-      root(getChoice(p, Parameters::ROOT_ID)),
-      scaleChoice(getChoice(p, Parameters::SCALE_ID)),
-      modeWatcher(getChoice(p, Parameters::MODE_ID), [this](const float v)
-      {
-          const bool midi = v > 0.5f;
-          root.setDimmed(midi);
-          scaleChoice.setDimmed(midi);
-      }),
-      spectrum(p),
-      keyboard(p),
-      controls(p.apvts)
+      plugin(p),
+      mix(*p.apvts.getParameter(Parameters::MIX_ID), "Mix"),
+      output(*p.apvts.getParameter(Parameters::OUTPUT_ID), "Output"),
+      snapPage(p),
+      tonePage(p)
 {
     setLookAndFeel(&look);
     setOpaque(true);
-    addAndMakeVisible(mode);
-    addAndMakeVisible(root);
-    addAndMakeVisible(scaleChoice);
-    addAndMakeVisible(spectrum);
-    addAndMakeVisible(keyboard);
-    addAndMakeVisible(controls);
-    modeWatcher.sendInitialUpdate();
-    controls.onSelect = [this](const KeySnap::Stage stage) { spectrum.select(stage); };
-    spectrum.onSelect = [this](const KeySnap::Stage stage) { controls.setSelected(stage); };
+    addAndMakeVisible(tabs);
+    addAndMakeVisible(mix);
+    addAndMakeVisible(output);
+    addAndMakeVisible(snapPage);
+    addChildComponent(tonePage);
+    tabs.onSelect = [this](const int index)
+    {
+        snapPage.setVisible(index == 0);
+        tonePage.setVisible(index == 1);
+    };
 
     setResizable(true, true);
     setResizeLimits(Gui::baseWidth * 3 / 4, Gui::baseHeight * 3 / 4, Gui::baseWidth * 3, Gui::baseHeight * 3);
@@ -95,37 +81,39 @@ KeySnapAudioProcessorEditor::KeySnapAudioProcessorEditor(KeySnapAudioProcessor& 
 
     if (Gpu::EditorSurface::isEnabled())
         gpuSurface = std::make_unique<Gpu::EditorSurface>(*this);
+    startTimerHz(2);
 }
 
 KeySnapAudioProcessorEditor::~KeySnapAudioProcessorEditor()
 {
+    stopTimer();
+    plugin.spectrumFeed().setActive(false);
     gpuSurface.reset();
     setLookAndFeel(nullptr);
 }
+
+void KeySnapAudioProcessorEditor::updateActive() { plugin.spectrumFeed().setActive(isShowing()); }
 
 void KeySnapAudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(Gui::Colours::background);
     g.setColour(Gui::Colours::text);
-    g.setFont(Gui::font(19.0f, scale, true));
-    g.drawText("KeySnap", Gui::scaled(16.0f, scale), Gui::scaled(9.0f, scale), Gui::scaled(110.0f, scale),
-               Gui::scaled(26.0f, scale), juce::Justification::centredLeft, false);
-    Gui::SpectrumView::drawAxes(g, spectrum.getBounds(), scale);
+    g.setFont(Gui::font(17.0f, scale, Gui::Weight::semiBold));
+    g.drawText("KeySnap", Gui::scaled({44.0f, 12.0f, 90.0f, 27.0f}, scale), juce::Justification::centredLeft, false);
 }
 
 void KeySnapAudioProcessorEditor::resized()
 {
     scale = static_cast<float>(getWidth()) / static_cast<float>(Gui::baseWidth);
-    const auto place = [this](auto& component, const float x, const float y, const float w, const float h)
+    const auto place = [this](auto& component, const juce::Rectangle<float> r)
     {
         component.setUiScale(scale);
-        component.setBounds(Gui::scaled(x, scale), Gui::scaled(y, scale), Gui::scaled(w, scale), Gui::scaled(h, scale));
+        component.setBounds(Gui::scaled(r, scale));
     };
-
-    place(mode, 134.0f, 9.0f, 110.0f, 26.0f);
-    place(root, 254.0f, 9.0f, 100.0f, 26.0f);
-    place(scaleChoice, 364.0f, 9.0f, 190.0f, 26.0f);
-    place(spectrum, 46.0f, 48.0f, 834.0f, 322.0f);
-    place(keyboard, 16.0f, 398.0f, 868.0f, 24.0f);
-    place(controls, 16.0f, 436.0f, 868.0f, 112.0f);
+    place(tabs, {150.0f, 12.0f, 124.0f, 30.0f});
+    place(mix, {620.0f, 12.0f, 116.0f, 30.0f});
+    place(output, {764.0f, 12.0f, 116.0f, 30.0f});
+    const auto page = getLocalBounds().withTop(Gui::scaled(52.0f, scale));
+    snapPage.setBounds(page);
+    tonePage.setBounds(page);
 }

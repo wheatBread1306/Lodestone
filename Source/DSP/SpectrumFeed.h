@@ -9,13 +9,10 @@ namespace KeySnap
 {
     struct SpectrumFrame final
     {
-        BinArray input;
-        BinArray output;
-        BinArray sidechain;
-        BinArray gateGain;      // 0..1
-        BinArray compGain;      // 0..1
+        BinArray gateInput, snapInput;
+        BinArray compInput;
+        BinArray satInput;
         FftLayout layout{};
-        bool sidechainActive = false;
     };
 
     // Audio thread -> message thread

@@ -1,12 +1,11 @@
 #pragma once
 
-#include "GUI/ControlPanel.h"
 #include "GUI/Gpu/GpuEditorSurface.h"
-#include "GUI/KeyboardStrip.h"
-#include "GUI/SpectrumView.h"
+#include "GUI/SnapPage.h"
+#include "GUI/TonePage.h"
 #include "PluginProcessor.h"
 
-class KeySnapAudioProcessorEditor final : public juce::AudioProcessorEditor
+class KeySnapAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit KeySnapAudioProcessorEditor(KeySnapAudioProcessor& p);
@@ -14,6 +13,8 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void visibilityChanged() override { updateActive(); }
+    void parentHierarchyChanged() override { updateActive(); }
 
 private:
     // Replaces JUCE defaults that use juce::Path
@@ -28,15 +29,18 @@ private:
         void drawPopupMenuUpDownArrow(juce::Graphics& g, int width, int height, bool isScrollUpArrow) override;
     };
 
+    void timerCallback() override { updateActive(); }      // visibilityChanged misses minimizing
+    void updateActive();
+
+    const juce::SharedResourcePointer<Gui::Typefaces> typefaces;
+    KeySnapAudioProcessor& plugin;
     Look look;
     float scale = 1.0f;
 
-    Gui::SegmentedChoice mode;
-    Gui::MenuChoice root, scaleChoice;
-    juce::ParameterAttachment modeWatcher;
-    Gui::SpectrumView spectrum;
-    Gui::KeyboardStrip keyboard;
-    Gui::ControlPanel controls;
+    Gui::Tabs tabs;
+    Gui::InlineValue mix, output;
+    Gui::SnapPage snapPage;
+    Gui::TonePage tonePage;
 
     std::unique_ptr<Gpu::EditorSurface> gpuSurface;     // destroyed first
 

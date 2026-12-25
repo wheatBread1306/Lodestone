@@ -68,8 +68,6 @@ class RulesTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertIn("@vertex", text)
                 self.assertIn("@fragment", text)
-        params = [re.search(r"struct Params \{.*?\}", shaders[f"spectrum_{n}.wgsl"], re.S).group() for n in ("columns", "draw")]
-        self.assertEqual(*params)
         self.assertNone(find(r"@vertex|@fragment", FILES) + [str(p) for p in FILES if "@fragment" in p.read_text(encoding="utf-8")])
 
     def test_checker_catches_violations(self):

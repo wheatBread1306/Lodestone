@@ -33,15 +33,19 @@ set(KEYSNAP_DSP_SOURCES
 set(KEYSNAP_PLUGIN_SOURCES
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
-        Source/GUI/ControlPanel.cpp
-        Source/GUI/KeyboardStrip.cpp
+        Source/GUI/PeakTracker.cpp
+        Source/GUI/Shapes.cpp
+        Source/GUI/SnapPage.cpp
+        Source/GUI/ToneLevels.cpp
+        Source/GUI/TonePage.cpp
+        Source/GUI/ToneView.cpp
+        Source/GUI/Widgets.cpp
         Source/GUI/Gpu/GpuAtlas.cpp
         Source/GUI/Gpu/GpuCanvas.cpp
         Source/GUI/Gpu/GpuEditorSurface.cpp
         Source/GUI/Gpu/GpuRenderer.cpp
         Source/GUI/Gpu/GpuResources.cpp
-        Source/GUI/Gpu/GpuSpectrum.cpp
-        Source/GUI/SpectrumView.cpp
+        Source/GUI/Gpu/GpuTone.cpp
 )
 
 include(FetchContent)
@@ -101,7 +105,7 @@ set_source_files_properties(${KEYSNAP_DSP_SOURCES} ${KEYSNAP_PLUGIN_SOURCES} Tes
         Tests/PluginApi.cpp PROPERTIES COMPILE_OPTIONS "${KEYSNAP_WARNING_OPTIONS}")
 
 if(KEYSNAP_BUILD_TESTS)
-    add_library(KeySnapDsp SHARED Tests/DspApi.cpp ${KEYSNAP_DSP_SOURCES})
+    add_library(KeySnapDsp SHARED Tests/DspApi.cpp Source/GUI/PeakTracker.cpp Source/GUI/ToneLevels.cpp ${KEYSNAP_DSP_SOURCES})
     target_include_directories(KeySnapDsp PRIVATE Source)
     target_include_directories(KeySnapDsp SYSTEM PRIVATE ${juce_SOURCE_DIR}/modules)
 endif()
@@ -142,12 +146,21 @@ juce_add_binary_data(KeySnapShaders
         NAMESPACE Shaders
         SOURCES
         Source/GUI/Shaders/blit.wgsl
-        Source/GUI/Shaders/spectrum_columns.wgsl
-        Source/GUI/Shaders/spectrum_draw.wgsl
+        Source/GUI/Shaders/tone.wgsl
         Source/GUI/Shaders/ui.wgsl
 )
 
+juce_add_binary_data(KeySnapFonts
+        HEADER_NAME Fonts.h
+        NAMESPACE FontData
+        SOURCES
+        Source/GUI/Fonts/IBMPlexSans-Medium.ttf
+        Source/GUI/Fonts/IBMPlexSans-Regular.ttf
+        Source/GUI/Fonts/IBMPlexSans-SemiBold.ttf
+)
+
 target_link_libraries(KeySnap PRIVATE
+        KeySnapFonts
         KeySnapShaders
         juce::juce_audio_processors
         juce::juce_audio_utils

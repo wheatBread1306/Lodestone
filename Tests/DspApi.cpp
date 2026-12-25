@@ -1,8 +1,11 @@
 // C API for driving the DSP from Python (ctypes)
 #include "DSP/KeySnapEngine.h"
+#include "GUI/PeakTracker.h"
+#include "GUI/ToneLevels.h"
 #include "Util/FiniteCheck.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 
 #if defined(_WIN32)
@@ -90,9 +93,47 @@ KEYSNAP_API int ks_feed_read(KeySnapEngine* e, const int which, float* dest)
 {
     static_cast<void>(e->feed().pull());
     const auto& f = e->feed().readBuffer();
-    const std::array<const BinArray*, 5> arrays{&f.input, &f.output, &f.sidechain, &f.gateGain, &f.compGain};
-    std::copy_n(arrays[static_cast<size_t>(which)]->data(), f.layout.bins(), dest);
+    const size_t last = e->channelCount() - 1;
+    for (int i = 0; i < f.layout.bins(); ++i)
+    {
+        const auto k = static_cast<size_t>(i);
+        const auto magnitude = [&](const size_t c) { return std::hypot(e->spectrum(c).re.v[k], e->spectrum(c).im.v[k]); };
+        const auto smaller = [&](const BinArray& a, const BinArray& b) { return std::min(a.v[k], b.v[k]); };
+        dest[i] = which == 0   ? std::sqrt(f.gateInput.v[k])
+                  : which == 1 ? std::max(magnitude(0), magnitude(last))
+                  : which == 2 ? std::sqrt(f.compInput.v[k])
+                  : which == 3 ? smaller(e->gateGains(0), e->gateGains(last))
+                               : smaller(e->compGains(0), e->compGains(last));
+    }
     return f.layout.bins();
+}
+
+// Runs PeakTracker for 1 s on the last frame. Writes (note, correction, moved, dB), returns the count.
+KEYSNAP_API int ks_track_peaks(KeySnapEngine* e, const int mask, const float amount, const float lowHz, const float highHz, float* dest)
+{
+    static_cast<void>(e->feed().pull());
+    Gui::PeakTracker tracker;
+    for (int i = 0; i < 60; ++i)
+    {
+        tracker.observe(e->feed().readBuffer());
+        tracker.advance(1.0f / 60.0f, {.mask = static_cast<NoteMask>(mask), .amount = amount, .lowHz = lowHz, .highHz = highHz});
+    }
+    for (const auto& t : tracker.tracks())
+        for (const float v : {t.note, t.correction, t.moved, t.decibels})
+            *dest++ = v;
+    return static_cast<int>(tracker.tracks().size());
+}
+
+KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, const int stage, float* dest)
+{
+    static_cast<void>(e->feed().pull());
+    Gui::ToneLevels levels;
+    for (int i = 0; i < 60; ++i)
+    {
+        levels.observe(e->feed().readBuffer(), static_cast<Stage>(stage));
+        levels.advance(1.0f / 60.0f);
+    }
+    std::copy(levels.decibels().begin(), levels.decibels().end(), dest);
 }
 
 KEYSNAP_API int ks_scale_mask(const int root, const int scale)

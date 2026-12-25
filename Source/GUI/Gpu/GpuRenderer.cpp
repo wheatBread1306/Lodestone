@@ -31,8 +31,8 @@ namespace Gpu
             attribute(0, WGPUVertexFormat_Float32x4, offsetof(Instance, rect)),
             attribute(1, WGPUVertexFormat_Float32x4, offsetof(Instance, clip)),
             attribute(2, WGPUVertexFormat_Float32x4, offsetof(Instance, colour)),
-            attribute(3, WGPUVertexFormat_Float32x2, offsetof(Instance, atlas)),
-            attribute(4, WGPUVertexFormat_Uint32, offsetof(Instance, isGlyph))
+            attribute(3, WGPUVertexFormat_Float32x4, offsetof(Instance, data)),
+            attribute(4, WGPUVertexFormat_Uint32, offsetof(Instance, kind))
         };
         WGPUBlendState over{};      // premultiplied over
         over.color = {WGPUBlendOperation_Add, WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha};
@@ -51,7 +51,7 @@ namespace Gpu
             .name = "blit.wgsl",
             .format = surfaceFormat
         });
-        spectrum.create(newDevice, backingFormat);
+        tone.create(newDevice, backingFormat);
         dirtyAll = true;
         if (!isReady())
             return;
@@ -72,15 +72,15 @@ namespace Gpu
         instanceCapacity = 0;
         backing.reset();
         glyphs.release();
-        spectrum.release();
+        tone.release();
         device = nullptr;
     }
 
-    void Renderer::addSpectrum(SpectrumJob job)
+    void Renderer::addTone(ToneJob job)
     {
-        jassert(!spectrumJob.has_value());      // one per frame
-        spectrumPosition = instances.size();
-        spectrumJob = std::move(job);
+        jassert(!toneJob.has_value());      // one per frame
+        tonePosition = instances.size();
+        toneJob = std::move(job);
     }
 
     void Renderer::resize(const int width, const int height)
@@ -146,7 +146,7 @@ namespace Gpu
         dirty.clear();
         dirtyAll = false;
         instances.clear();
-        spectrumJob.reset();
+        toneJob.reset();
 
         if (clip.isEmpty())
             return;
@@ -157,8 +157,8 @@ namespace Gpu
 
     void Renderer::encode(const webgpu::Frame& frame)
     {
-        if (spectrumJob)
-            spectrum.prepare(*device, frame.encoder, *spectrumJob);
+        if (toneJob)
+            tone.prepare(*device, *toneJob);
 
         const size_t bytes = instances.size() * sizeof(Instance);
         if (!instanceBuffer || bytes > instanceCapacity)
@@ -171,11 +171,11 @@ namespace Gpu
 
         const auto pass = beginPass(frame.encoder, backing.view.get(), false);
         wgpuRenderPassEncoderSetVertexBuffer(pass.get(), 0, instanceBuffer.get(), 0, instanceCapacity);
-        const size_t split = spectrumJob ? spectrumPosition : instances.size();
+        const size_t split = toneJob ? tonePosition : instances.size();
         drawInstances(pass.get(), 0, split);
-        if (spectrumJob)
+        if (toneJob)
         {
-            spectrum.draw(pass.get(), *spectrumJob);
+            tone.draw(pass.get(), *toneJob);
             wgpuRenderPassEncoderSetScissorRect(pass.get(), 0, 0, static_cast<std::uint32_t>(frame.width),
                                                 static_cast<std::uint32_t>(frame.height));
             drawInstances(pass.get(), split, instances.size());

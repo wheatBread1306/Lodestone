@@ -6,25 +6,22 @@ namespace Gui
 {
     namespace Colours
     {
-        inline const juce::Colour background{0xff181a1d};
-        inline const juce::Colour track{0xff2b2f34};
-        inline const juce::Colour text{0xffdadde1};
-        inline const juce::Colour textDim{0xff979da5};
-        inline const juce::Colour accent{0xfff0b44c};
-        inline const juce::Colour accentMuted{0xff705628};
+        inline const juce::Colour background{0xff22252a};
+        inline const juce::Colour panel{0xff2d3138};            // selected Tone stage
+        inline const juce::Colour well{0xff15171a};             // graphs and fields
+        inline const juce::Colour track{0xff3b4048};
+        inline const juce::Colour text{0xfff2f4f7};
+        inline const juce::Colour textDim{0xff9aa3af};
+        inline const juce::Colour onLight{0xff15171a};          // text on light surfaces
+        inline const juce::Colour accent{0xff4c8dff};
+        inline const juce::Colour accentDeep{0xff2c5cb8};
 
-        inline const juce::Colour plot{0xff101113};
-        inline const juce::Colour inputFill{0xff363b42};
-        inline const juce::Colour gateRemoved{0xff43232a};
-        inline const juce::Colour gateLine{0xffc77282};
-        inline const juce::Colour compBand{0xff2f4e6e};
-        inline const juce::Colour compLine{0xff72a5d8};
-        inline const juce::Colour satLine{0xff93c08c};
-        inline const juce::Colour sidechain{0xff9fa6ae};
+        inline const juce::Colour silhouette{0xff2b3037};
+        inline const juce::Colour silhouetteTint{0xff38558a};
+        inline const juce::Colour zeroLine{0xff474d56};
 
-        inline const juce::Colour whiteKey{0xff3b4046};
-        inline const juce::Colour blackKey{0xff212428};
-        inline const juce::Colour onAccent{0xff181a1d};
+        inline const juce::Colour whiteKeyOff{0xff474d56}, blackKeyOff{0xff0d0e10};
+        inline const juce::Colour whiteKeyOn{0xfff2f4f7}, blackKeyOn{0xffc9d0da};
     }
 
     inline constexpr int baseWidth = 900;
@@ -36,8 +33,21 @@ namespace Gui
         return static_cast<int>(length * scale + 0.5f);
     }
 
-    [[nodiscard]] inline juce::Font font(const float height, const float scale, const bool bold = false)
+    [[nodiscard]] inline juce::Rectangle<int> scaled(const juce::Rectangle<float> r, const float scale) noexcept
     {
-        return {juce::FontOptions{height * scale, bold ? juce::Font::bold : juce::Font::plain}};
+        return juce::Rectangle<int>::leftTopRightBottom(scaled(r.getX(), scale), scaled(r.getY(), scale),
+                                                        scaled(r.getRight(), scale), scaled(r.getBottom(), scale));
     }
+
+    // Loaded while an editor exists
+    struct Typefaces final
+    {
+        Typefaces();
+        juce::Typeface::Ptr regular, medium, semiBold;
+    };
+
+    enum class Weight { regular, medium, semiBold };
+
+    // height: em size
+    [[nodiscard]] juce::Font font(float height, float scale, Weight weight = Weight::regular);
 }

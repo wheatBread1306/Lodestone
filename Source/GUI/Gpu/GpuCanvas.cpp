@@ -104,13 +104,23 @@ namespace Gpu
             fillRect(r);
     }
 
-    void Canvas::drawSpectrum(const juce::Rectangle<int> area, const KeySnap::SpectrumFrame& frame,
-                              const std::uint32_t frameNumber, const Gui::SpectrumState& spectrumState)
+    void Canvas::fillRounded(const juce::Rectangle<float> r, const float radius)
     {
-        SpectrumJob job{
-            .frame = &frame,
-            .state = &spectrumState,
-            .frameNumber = frameNumber,
+        emit({.data = {radius * getPhysicalPixelScaleFactor()}, .kind = Instance::Kind::rounded},
+             r.transformedBy(state().transform));
+    }
+
+    void Canvas::fillTaper(const Gui::Taper& t)
+    {
+        const float scale = getPhysicalPixelScaleFactor();
+        emit({.data = {t.leftHalf * scale, t.rightHalf * scale, t.leftAlpha, t.rightAlpha}, .kind = Instance::Kind::taper},
+             t.bounds().transformedBy(state().transform));
+    }
+
+    void Canvas::drawTone(const juce::Rectangle<int> area, const Gui::ToneState& toneState)
+    {
+        ToneJob job{
+            .state = &toneState,
             .area = toPixels(area),
             .scale = getPhysicalPixelScaleFactor(),
             .scissors = {}
@@ -119,7 +129,7 @@ namespace Gpu
             if (const auto visible = r.getIntersection(job.area); !visible.isEmpty())
                 job.scissors.push_back(visible);
         if (!job.scissors.empty())
-            renderer.addSpectrum(std::move(job));
+            renderer.addTone(std::move(job));
     }
 
     void Canvas::setFont(const juce::Font& font)
@@ -152,8 +162,8 @@ namespace Gpu
             const auto* entry = renderer.glyph(s.font, s.fontKey, glyphs[i], full.mat00, subPixel);
             if (entry == nullptr || entry->area.isEmpty())
                 continue;
-            emit({.atlas = {static_cast<float>(entry->area.getX()), static_cast<float>(entry->area.getY())},
-                  .isGlyph = 1},
+            emit({.data = {static_cast<float>(entry->area.getX()), static_cast<float>(entry->area.getY())},
+                  .kind = Instance::Kind::glyph},
                  entry->area.withPosition(entry->offset).toFloat().translated(x, y));
         }
     }

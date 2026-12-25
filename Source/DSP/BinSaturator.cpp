@@ -56,6 +56,19 @@ namespace KeySnap
         }
     }
 
+    float BinSaturator::shape(const float u, const SaturatorShape shape) noexcept
+    {
+        switch (shape)
+        {
+            case SaturatorShape::soft: return transfer<SaturatorShape::soft>(u);
+            case SaturatorShape::tanh: return transfer<SaturatorShape::tanh>(u);
+            case SaturatorShape::hard: return transfer<SaturatorShape::hard>(u);
+            case SaturatorShape::linear: return transfer<SaturatorShape::linear>(u);
+            case SaturatorShape::sine: return transfer<SaturatorShape::sine>(u);
+        }
+        return 0.0f;
+    }
+
     void BinSaturator::process(Spectrum& spectrum, const BinArray& drive, const SaturatorShape shape,
                                const float levelDb, const BinRange range) noexcept
     {

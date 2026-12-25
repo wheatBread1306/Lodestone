@@ -50,6 +50,8 @@ def _load():
         "ks_process": (None, [ct.c_void_p, FP, FP, FP, FP, ct.c_int]),
         "ks_feed_active": (None, [ct.c_void_p, ct.c_int]),
         "ks_feed_read": (ct.c_int, [ct.c_void_p, ct.c_int, FP]),
+        "ks_track_peaks": (ct.c_int, [ct.c_void_p, ct.c_int, ct.c_float, ct.c_float, ct.c_float, FP]),
+        "ks_tone_levels": (None, [ct.c_void_p, ct.c_int, FP]),
         "ks_scale_mask": (ct.c_int, [ct.c_int, ct.c_int]),
         "ks_correction": (ct.c_float, [ct.c_float, ct.c_int]),
         "ks_has_non_finite": (ct.c_int, [FP, ct.c_int]),

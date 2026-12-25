@@ -13,5 +13,7 @@ namespace KeySnap
         BinSaturator() = delete;
         static void process(Spectrum& spectrum, const BinArray& drive, SaturatorShape shape, float levelDb,
                             BinRange range) noexcept;
+
+        [[nodiscard]] static float shape(float u, SaturatorShape shape) noexcept;
     };
 }

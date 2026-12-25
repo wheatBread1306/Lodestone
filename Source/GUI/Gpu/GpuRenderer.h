@@ -1,7 +1,7 @@
 #pragma once
 
 #include "GpuAtlas.h"
-#include "GpuSpectrum.h"
+#include "GpuTone.h"
 
 #include <WebGPU/WebGPUContext.h>
 
@@ -11,12 +11,13 @@
 
 namespace Gpu
 {
+    // Matches VertexIn in ui.wgsl. Destination pixels.
     struct Instance final
     {
         std::array<float, 4> rect{}, clip{};    // left, top, right, bottom
         std::array<float, 4> colour{};          // premultiplied
-        std::array<float, 2> atlas{};
-        std::uint32_t isGlyph = 0;
+        std::array<float, 4> data{};            // depends on kind
+        enum class Kind : std::uint32_t { rectangle, glyph, rounded, taper } kind = Kind::rectangle;
     };
 
     /**
@@ -36,7 +37,7 @@ namespace Gpu
         void invalidateAll() noexcept { dirtyAll = true; }
 
         // false on a shader error
-        [[nodiscard]] bool isReady() const noexcept { return uiPipeline && blitPipeline && spectrum.isReady(); }
+        [[nodiscard]] bool isReady() const noexcept { return uiPipeline && blitPipeline && tone.isReady(); }
 
         void webgpuContextCreated(webgpu::Device& newDevice, WGPUTextureFormat surfaceFormat) override;
         void renderWebGPU(const webgpu::Frame& frame) override;
@@ -44,7 +45,7 @@ namespace Gpu
 
         // Used by Gpu::Canvas
         void add(const Instance& instance) { instances.push_back(instance); }
-        void addSpectrum(SpectrumJob job);
+        void addTone(ToneJob job);
         [[nodiscard]] const GlyphAtlas::Entry* glyph(const juce::Font& font, const GlyphAtlas::FontKey& key,
                                                      std::uint16_t index, float scale, juce::Point<int> subPixel)
         {
@@ -64,11 +65,11 @@ namespace Gpu
         webgpu::BindGroup uiGroup, blitGroup;
         Texture2D backing;
         GlyphAtlas glyphs;
-        SpectrumRenderer spectrum;
+        ToneRenderer tone;
 
         std::vector<Instance> instances;
-        std::optional<SpectrumJob> spectrumJob;
-        size_t spectrumPosition = 0;            // drawn before instances[tonePosition]
+        std::optional<ToneJob> toneJob;
+        size_t tonePosition = 0;            // drawn before instances[tonePosition]
 
         juce::RectangleList<int> dirty;
         bool dirtyAll = true;

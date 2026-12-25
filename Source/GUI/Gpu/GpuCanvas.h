@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Shapes.h"
 #include "GpuRenderer.h"
 
 namespace Gpu
@@ -7,6 +8,7 @@ namespace Gpu
     /**
      * Records juce::Graphics calls for Gpu::Renderer. One per frame, does not touch the GPU.
      *
+     * Supports rects, rounded rects, tapers, solid colours, text and the Tone graph; translation and scale only.
      * Paths, images, gradients and layers assert.
      */
     class Canvas final : public juce::LowLevelGraphicsContext
@@ -16,8 +18,9 @@ namespace Gpu
         Canvas(Renderer& destination, const juce::RectangleList<int>& clip, float scale);
 
         // Extensions, reached with dynamic_cast
-        void drawSpectrum(juce::Rectangle<int> area, const KeySnap::SpectrumFrame& frame, std::uint32_t frameNumber,
-                          const Gui::SpectrumState& spectrumState);
+        void drawTone(juce::Rectangle<int> area, const Gui::ToneState& toneState);
+        void fillRounded(juce::Rectangle<float> r, float radius);
+        void fillTaper(const Gui::Taper& taper);
 
         bool isVectorDevice() const override { return false; }
         void setOrigin(juce::Point<int> origin) override;

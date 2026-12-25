@@ -9,25 +9,17 @@ namespace KeySnap
 {
     namespace
     {
-        void writeMagnitudes(const ChannelSpectra& spectra, const size_t channels, const int bins,
-                             BinArray& dest) noexcept
+        void writePower(const Spectrum& spectrum, const size_t channel, const int bins, BinArray& dest) noexcept
         {
-            const float* const __restrict lr = spectra[0].re.data();
-            const float* const __restrict li = spectra[0].im.data();
-            const float* const __restrict rr = spectra[channels - 1].re.data();
-            const float* const __restrict ri = spectra[channels - 1].im.data();
+            const float* const __restrict re = spectrum.re.data();
+            const float* const __restrict im = spectrum.im.data();
             float* const __restrict out = dest.data();
-            for (int i = 0; i < bins; ++i)
-                out[i] = std::sqrt(std::max(lr[i] * lr[i] + li[i] * li[i], rr[i] * rr[i] + ri[i] * ri[i]));
-        }
-
-        void writeMinimum(const BinArray& a, const BinArray& b, const int bins, BinArray& dest) noexcept
-        {
-            const float* const __restrict x = a.data();
-            const float* const __restrict y = b.data();
-            float* const __restrict out = dest.data();
-            for (int i = 0; i < bins; ++i)
-                out[i] = std::min(x[i], y[i]);
+            if (channel == 0)
+                for (int i = 0; i < bins; ++i)
+                    out[i] = re[i] * re[i] + im[i] * im[i];
+            else
+                for (int i = 0; i < bins; ++i)
+                    out[i] = std::max(out[i], re[i] * re[i] + im[i] * im[i]);
         }
     }
 
@@ -147,9 +139,7 @@ namespace KeySnap
         const BinRange range = currentRange();
         stft.analyseMain(mainSpectra);
 
-        const bool showing = spectrumFeed.isActive();
-        if (showing)
-            writeMagnitudes(mainSpectra, channels, bins, spectrumFeed.writeBuffer().input);
+        SpectrumFrame* const shown = spectrumFeed.isActive() ? &spectrumFeed.writeBuffer() : nullptr;
 
         const NoteMask held = heldHistory[0];
         heldHistory[0] = heldHistory[1];
@@ -172,33 +162,31 @@ namespace KeySnap
         for (size_t c = 0; c < channels; ++c)
         {
             Spectrum& spectrum = mainSpectra[c];
+            const Spectrum& detector = useSidechain ? sidechainSpectra[c] : spectrum;
+            if (shown != nullptr)
+                writePower(spectrum, c, bins, shown->gateInput);
             gates[c].process(spectrum, contourMap.gatePower(), gateRange);
+            if (shown != nullptr)
+                writePower(spectrum, c, bins, shown->snapInput);
             snappers[c].process(spectrum, snap);
+            if (shown != nullptr)
+                writePower(detector, c, bins, shown->compInput);
             if (settings.compOn)
             {
                 if (!compWasOn)
                     compressors[c].reset();
-                compressors[c].process(spectrum, useSidechain ? sidechainSpectra[c] : spectrum, settings.comp,
-                                       contourMap.compOffset(), range);
+                compressors[c].process(spectrum, detector, settings.comp, contourMap.compOffset(), range);
             }
+            if (shown != nullptr)
+                writePower(spectrum, c, bins, shown->satInput);
             if (settings.satOn)
                 BinSaturator::process(spectrum, contourMap.drive(), settings.satShape, settings.satLevelDb, range);
         }
         compWasOn = settings.compOn;
 
-        if (showing)
+        if (shown != nullptr)
         {
-            SpectrumFrame& frame = spectrumFeed.writeBuffer();
-            writeMagnitudes(mainSpectra, channels, bins, frame.output);
-            writeMinimum(gates[0].gains(), gates[channels - 1].gains(), bins, frame.gateGain);
-            if (settings.compOn)
-                writeMinimum(compressors[0].gains(), compressors[channels - 1].gains(), bins, frame.compGain);
-            else
-                frame.compGain.v.fill(1.0f);
-            if (useSidechain)
-                writeMagnitudes(sidechainSpectra, channels, bins, frame.sidechain);
-            frame.sidechainActive = useSidechain;
-            frame.layout = layout;
+            shown->layout = layout;
             spectrumFeed.publish();
         }
 
