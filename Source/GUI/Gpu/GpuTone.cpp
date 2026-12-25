@@ -10,20 +10,20 @@ namespace Gpu
 {
     namespace
     {
-        enum Colour : size_t { background, silhouette, tinted, zeroLine, otherLine, selectedLine, numColours };
+        enum Colour : size_t { background, gated, silhouette, band, bandEdge, zeroLine, line, numColours };
 
         // Matches Params in the shader
         struct ParamsData final
         {
             float width, height, originX, originY;
-            float lowX, highX, zeroHalfWidth, tint;
-            std::array<float, 4> selected, lineHalfWidth, lineCount;
+            float lowX, highX, zeroY, zeroHalfWidth;
+            float lineHalfWidth, lineCount, bandEdgeWidth, padding;
             std::array<std::array<float, 4>, numColours> colours;
-            std::array<std::array<std::array<float, 2>, KeySnap::Contour::maxPoints>, KeySnap::numStages> points;
-            Gui::ToneState::Levels levels;
+            std::array<std::array<float, 2>, KeySnap::Contour::maxPoints> points;
+            std::array<Gui::ToneState::Levels, 3> levels;
         };
 
-        static_assert(sizeof(ParamsData) == (5 + numColours + 24 + 60) * 4 * sizeof(float), "keep in sync with Params");
+        static_assert(sizeof(ParamsData) == (3 + numColours + 8 + 180) * 4 * sizeof(float), "keep in sync with Params");
         static_assert(Gui::ToneScale::outsideRangeGain == 0.45f, "keep in sync with tone.wgsl");
     }
 
@@ -61,30 +61,29 @@ namespace Gpu
         p.originY = static_cast<float>(job.area.getY());
         p.lowX = state.low * width;
         p.highX = state.high * width;
-        p.zeroHalfWidth = std::max(0.5f, 0.5f * scale);
-        p.tint = static_cast<float>(state.tint);
-        p.selected[0] = static_cast<float>(state.selected);
-        for (size_t i = 0; i < state.contours.size(); ++i)
-        {
-            const auto& contour = state.contours[i];
-            p.lineHalfWidth[i] = (i == static_cast<size_t>(state.selected) ? ToneScale::selectedHalfWidth : ToneScale::otherHalfWidth) * scale;
-            p.lineCount[i] = static_cast<float>(contour.count);
-            for (size_t k = 0; k < static_cast<size_t>(contour.count); ++k)
-                p.points[i][k] = {contour.points[k].position * width, ToneScale::heightOf(contour.points[k].decibels) * height};
-        }
-        for (size_t i = 0; i < p.levels.size(); ++i)
-            p.levels[i] = state.levels[i] * height;
+        p.zeroY = state.lineZero * height;
+        p.zeroHalfWidth = state.showZero ? std::max(0.5f, 0.5f * scale) : -1.0f;
+        p.lineHalfWidth = ToneScale::lineHalfWidth * scale;
+        p.lineCount = static_cast<float>(state.line.count);
+        p.bandEdgeWidth = ToneScale::bandEdge * scale;
+        for (size_t k = 0; k < static_cast<size_t>(state.line.count); ++k)
+            p.points[k] = {state.line.points[k].position * width, (state.lineZero + ToneScale::heightOf(state.line.points[k].decibels)) * height};
+        const std::array sources{&state.input, &state.kept, &state.reduction};
+        for (size_t curve = 0; curve < sources.size(); ++curve)
+            for (size_t i = 0; i < p.levels[curve].size(); ++i)
+                p.levels[curve][i] = (*sources[curve])[i] * height;
 
         const auto set = [&p](const Colour index, const juce::Colour c)
         {
             p.colours[index] = {c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue(), 1.0f};
         };
         set(background, Colours::well);
+        set(gated, Colours::silhouetteGated);
         set(silhouette, Colours::silhouette);
-        set(tinted, Colours::silhouetteTint);
+        set(band, Colours::reduction);
+        set(bandEdge, Colours::accent);
         set(zeroLine, Colours::zeroLine);
-        set(otherLine, Colours::textDim);
-        set(selectedLine, Colours::text);
+        set(line, Colours::text);
         wgpuQueueWriteBuffer(device.getQueue(), params.get(), 0, &p, sizeof(p));
     }
 

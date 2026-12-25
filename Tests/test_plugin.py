@@ -117,8 +117,8 @@ HEADING = {"Gate": (66, 400), "Comp": (276, 400), "Sat": (650, 400)}
 KEY = [44 + 836 * (n + 0.5) / 12 for n in range(12)]
 
 
-def graph(hz, level):
-    return 44 + 836 * np.log10(hz / 20) / 3, 64 + 270 * (0.5 - level / 96)
+def graph(hz, level, zero=-48):
+    return 44 + 836 * np.log10(hz / 20) / 3, 64 - 270 * (zero + level) / 96
 
 
 def note_on(note):
@@ -271,7 +271,7 @@ class EditorTest(unittest.TestCase):
             self.assertAlmostEqual(level, wanted_level, delta=0.3)
 
     def test_points(self):
-        p = self.tone(compThreshold=-40)
+        p = self.tone(compThreshold=-48)
         p.double_click(graph(200, 20))                                  # off the line
         p.drag(graph(632.5, 15), graph(2000, -20))                      # on the line: press and drag
         self.assertPoints(p, 1, [(20, 0), (200, 20), (2000, -20), (20000, 0)])
@@ -284,34 +284,44 @@ class EditorTest(unittest.TestCase):
         self.assertPoints(p, 1, [(20, 0), (2000, 5), (2000, -20), (20000, 0)])
         p.drag(graph(21, 0), graph(300, -90))                           # vertical only, stops at -48 dB
         self.assertPoints(p, 1, [(20, -48), (2000, 5), (2000, -20), (20000, 0)])
-        self.assertAlmostEqual(p.get("compThreshold"), -40, delta=0.01)
+        self.assertAlmostEqual(p.get("compThreshold"), -48, delta=0.01)
 
     def test_threshold_and_line_are_independent(self):
         p = self.tone(compThreshold=-40)
-        p.drag(graph(500, 0), graph(500, 20))
+        p.drag(graph(500, 0, -40), graph(500, 20, -40))
+        self.assertPoints(p, 1, [(20, 0), (500, 20), (20000, 0)])
         before = p.contour(1)
         p.drag((300, 438), (340, 438))
         self.assertAlmostEqual(p.get("compThreshold"), -24, delta=0.2)
         np.testing.assert_array_equal(p.contour(1), before)
+        p.drag(graph(500, 20, -24), graph(500, 10, -24))
+        self.assertPoints(p, 1, [(20, 0), (500, 10), (20000, 0)])
+
+    def test_points_outside_the_graph(self):
+        p = self.tone(compThreshold=0)
+        p.set_contour(1, [(0, 0), (0.5, 40), (1, 0)])
+        p.drag(graph(632.5, -4, 0), graph(632.5, -24, 0))
+        self.assertPoints(p, 1, [(20, 0), (632.5, -20), (20000, 0)])
 
     def test_at_most_16_points(self):
-        p = self.tone()
+        p = self.tone(compThreshold=-48)
         for i in range(20):
             p.double_click(graph(30 * 1.35 ** i, 25 - 50 * (i % 2)))
         self.assertEqual(len(p.contour(1)), 16)
 
     def test_selecting_a_stage(self):
-        p = self.tone()
+        p = self.tone(gateThreshold=-48)
         p.click(HEADING["Sat"])
         p.double_click(graph(200, 40))                                  # Sat is limited to 24 dB
         self.assertPoints(p, 2, [(20, 0), (200, 24), (20000, 0)])
         p.click(HEADING["Gate"])
         p.double_click(graph(200, -30))
         self.assertPoints(p, 0, [(20, 0), (200, -30), (20000, 0)])
-        p.click(graph(120, 24 * np.log10(6)))
+        p.click(graph(120, 24 * np.log10(6)))                           # other stages' contours are not hit
+        p.click(graph(2000, 0))
         self.assertEqual([len(p.contour(s)) for s in range(3)], [3, 2, 3])
         p.double_click(graph(2000, -40))
-        self.assertEqual([len(p.contour(s)) for s in range(3)], [3, 2, 4])
+        self.assertEqual([len(p.contour(s)) for s in range(3)], [4, 2, 3])
 
     def test_values(self):
         p = self.tone(compThreshold=-40, satOn=0)
@@ -331,7 +341,7 @@ class EditorTest(unittest.TestCase):
         self.assertEqual(p.get("satShape"), 4)
 
     def test_points_have_one_decimal(self):
-        p = self.tone()
+        p = self.tone(compThreshold=-48)
         for y in range(70, 330, 37):
             p.double_click((graph(30 + y, 0)[0], y))
         p.drag(graph(30 + 70, 0)[:1] + (73,), graph(30 + 70, 0)[:1] + (90,))

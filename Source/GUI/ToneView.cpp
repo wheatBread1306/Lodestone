@@ -14,9 +14,6 @@ namespace Gui
 
     namespace
     {
-        constexpr std::array<const char*, KeySnap::numStages> stageNames{"Gate", "Comp", "Sat"};
-        constexpr std::array<float, KeySnap::numStages> labelPosition{0.05f, 0.12f, 0.19f};
-
         void pack(const float* const __restrict r, const float* const __restrict g, const float* const __restrict b,
                   std::uint32_t* const __restrict dest, const size_t count) noexcept
         {
@@ -29,44 +26,34 @@ namespace Gui
     void ToneImage::updateColumns(const ToneState& state, const float pixelScale)
     {
         const auto width = static_cast<size_t>(target.getWidth());
-        const float fullHeight = static_cast<float>(target.getHeight()), middle = 0.5f * fullHeight;
-        for (auto* v : {&shape, &tintTop, &tintBottom, &shade, &height, &red, &green, &blue, &coverage})
+        const float fullHeight = static_cast<float>(target.getHeight());
+        for (auto* v : {&inputTop, &keptTop, &bandBottom, &bandInner, &lineY, &lineTop, &lineBottom, &above, &below, &shade, &red, &green, &blue, &coverage})
             v->resize(width);
+        std::fill(above.begin(), above.end(), 0.0f);
+        std::fill(below.begin(), below.end(), fullHeight);
 
         const float low = state.low * static_cast<float>(width), high = state.high * static_cast<float>(width);
+        const float half = ToneScale::lineHalfWidth * pixelScale;
         for (size_t x = 0; x < width; ++x)
         {
             const float left = static_cast<float>(x), position = (left + 0.5f) / static_cast<float>(width);
             const float n = position * static_cast<float>(ToneState::numLevels - 1);
             const auto i = std::min(static_cast<size_t>(n), static_cast<size_t>(ToneState::numLevels - 2));
-            shape[x] = (state.levels[i] + (state.levels[i + 1] - state.levels[i]) * (n - static_cast<float>(i))) * fullHeight;
+            const auto at = [&](const ToneState::Levels& v) { return (v[i] + (v[i + 1] - v[i]) * (n - static_cast<float>(i))) * fullHeight; };
+            inputTop[x] = at(state.input);
+            keptTop[x] = at(state.kept);
+            bandBottom[x] = at(state.reduction);
+            bandInner[x] = bandBottom[x] - ToneScale::bandEdge * pixelScale;
+            lineY[x] = std::clamp(state.lineHeightOf(state.line.at(position)) * fullHeight, half, fullHeight - half);
             const float inside = std::clamp(left + 1.0f - low, 0.0f, 1.0f) * std::clamp(high - left, 0.0f, 1.0f);
             shade[x] = ToneScale::outsideRangeGain + (1.0f - ToneScale::outsideRangeGain) * inside;
         }
-
-        for (size_t s = 0; s < lines.size(); ++s)
+        for (size_t x = 0; x < width; ++x)
         {
-            const bool selected = s == static_cast<size_t>(state.selected);
-            const float half = (selected ? ToneScale::selectedHalfWidth : ToneScale::otherHalfWidth) * pixelScale;
-            for (size_t x = 0; x < width; ++x)
-                height[x] = ToneScale::heightOf(state.contours[s].at((static_cast<float>(x) + 0.5f) / static_cast<float>(width))) * fullHeight;
-            lines[s].top.resize(width);
-            lines[s].bottom.resize(width);
-            for (size_t x = 0; x < width; ++x)
-            {
-                // Extend to the midpoint of the neighbouring columns
-                const float left = 0.5f * (height[x] + height[x > 0 ? x - 1 : x]), right = 0.5f * (height[x] + height[x + 1 < width ? x + 1 : x]);
-                lines[s].top[x] = std::min(height[x], std::min(left, right)) - half;
-                lines[s].bottom[x] = std::max(height[x], std::max(left, right)) + half;
-            }
-            if (!selected)
-                continue;
-            for (size_t x = 0; x < width; ++x)
-            {
-                const bool wholeColumn = shape[x] > height[x];
-                tintTop[x] = state.tint == ToneState::Tint::belowLine && !wholeColumn ? fullHeight : 0.0f;
-                tintBottom[x] = state.tint == ToneState::Tint::aboveLine ? height[x] : state.tint == ToneState::Tint::aboveZero ? middle : fullHeight;
-            }
+            // Extend to the midpoint of the neighbouring columns
+            const float left = 0.5f * (lineY[x] + lineY[x > 0 ? x - 1 : x]), right = 0.5f * (lineY[x] + lineY[x + 1 < width ? x + 1 : x]);
+            lineTop[x] = std::min(lineY[x], std::min(left, right)) - half;
+            lineBottom[x] = std::max(lineY[x], std::max(left, right)) + half;
         }
     }
 
@@ -86,14 +73,14 @@ namespace Gui
         }
     }
 
-    void ToneImage::blendLine(const juce::Colour colour, const Line& line, const float y) noexcept
+    void ToneImage::blendBetween(const juce::Colour colour, const std::vector<float>& top, const std::vector<float>& bottom, const float y) noexcept
     {
-        const float* const __restrict top = line.top.data();
-        const float* const __restrict bottom = line.bottom.data();
+        const float* const __restrict from = top.data();
+        const float* const __restrict to = bottom.data();
         float* const __restrict a = coverage.data();
         const size_t width = coverage.size();
         for (size_t x = 0; x < width; ++x)
-            a[x] = std::max(std::min(y + 1.0f, bottom[x]) - std::max(y, top[x]), 0.0f);
+            a[x] = std::max(std::min(y + 1.0f, to[x]) - std::max(y, from[x]), 0.0f);
         blend(colour);
     }
 
@@ -103,7 +90,7 @@ namespace Gui
             target = juce::Image(juce::Image::ARGB, width, fullHeight, false, juce::SoftwareImageType());
         updateColumns(state, pixelScale);
 
-        const float middle = 0.5f * static_cast<float>(fullHeight), zeroHalf = std::max(0.5f, 0.5f * pixelScale);
+        const float zero = state.lineZero * static_cast<float>(fullHeight), zeroHalf = std::max(0.5f, 0.5f * pixelScale);
         const juce::Image::BitmapData bitmap(target, juce::Image::BitmapData::writeOnly);
         const size_t count = coverage.size();
         for (int row = 0; row < fullHeight; ++row)
@@ -113,22 +100,15 @@ namespace Gui
             std::fill(green.begin(), green.end(), Colours::well.getFloatGreen());
             std::fill(blue.begin(), blue.end(), Colours::well.getFloatBlue());
 
-            float* const __restrict a = coverage.data();
+            blendBetween(Colours::silhouetteGated, inputTop, below, y);
+            blendBetween(Colours::silhouette, keptTop, below, y);
+            blendBetween(Colours::accent, above, bandBottom, y);
+            blendBetween(Colours::reduction, above, bandInner, y);
+            if (state.showZero)
             {
-                const float* const __restrict top = shape.data();
-                for (size_t x = 0; x < count; ++x)
-                    a[x] = std::clamp(y + 1.0f - top[x], 0.0f, 1.0f);
+                std::fill(coverage.begin(), coverage.end(), std::max(std::min(y + 1.0f, zero + zeroHalf) - std::max(y, zero - zeroHalf), 0.0f));
+                blend(Colours::zeroLine);
             }
-            blend(Colours::silhouette);
-            {
-                const float* const __restrict top = tintTop.data();
-                const float* const __restrict bottom = tintBottom.data();
-                for (size_t x = 0; x < count; ++x)
-                    a[x] *= std::clamp(y + 1.0f - top[x], 0.0f, 1.0f) * std::clamp(bottom[x] - y, 0.0f, 1.0f);
-            }
-            blend(Colours::silhouetteTint);
-            std::fill(coverage.begin(), coverage.end(), std::max(std::min(y + 1.0f, middle + zeroHalf) - std::max(y, middle - zeroHalf), 0.0f));
-            blend(Colours::zeroLine);
             {
                 const float* const __restrict gain = shade.data();
                 float* const __restrict r = red.data();
@@ -141,10 +121,7 @@ namespace Gui
                     b[x] *= gain[x];
                 }
             }
-            for (size_t s = 0; s < lines.size(); ++s)
-                if (s != static_cast<size_t>(state.selected))
-                    blendLine(Colours::textDim, lines[s], y);
-            blendLine(Colours::text, lines[static_cast<size_t>(state.selected)], y);
+            blendBetween(Colours::text, lineTop, lineBottom, y);
             pack(red.data(), green.data(), blue.data(), reinterpret_cast<std::uint32_t*>(bitmap.getLinePointer(row)), count);
         }
     }
@@ -160,8 +137,8 @@ namespace Gui
           clock(*this, [this](const float seconds) { tick(seconds); })
     {
         setOpaque(true);
-        state.contours = p.getContours();
-        updateShape();
+        contours = p.getContours();
+        updateState();
     }
 
     // Pick up changes made elsewhere, e.g. state restore
@@ -170,61 +147,59 @@ namespace Gui
         const auto latest = processor.contourVersion();
         if (std::exchange(version, latest) == latest)
             return;
-        state.contours = processor.getContours();
+        contours = processor.getContours();
         dragged = hovered = -1;
-        dirty = true;
     }
 
-    void ToneView::updateShape()
+    void ToneView::updateState()
     {
         const auto load = [](const std::atomic<float>& v) { return v.load(std::memory_order_relaxed); };
-        const float shift = state.selected == Stage::gate ? -load(gateThreshold) : state.selected == Stage::comp ? -load(compThreshold) : load(satDrive);
-        const bool sat = state.selected == Stage::sat;
         const auto [low, high] = std::minmax({load(rangeLow), load(rangeHigh)});
-        ToneState next = state;
+        const bool sat = selected == Stage::sat;
+        ToneState next;
+        next.uiScale = state.uiScale;
+        next.line = contours[static_cast<size_t>(selected)];
+        next.lineZero = sat ? 0.5f : ToneScale::heightOf(load(selected == Stage::gate ? gateThreshold : compThreshold));
+        next.showZero = sat;
         next.low = ToneScale::positionOf(low);
         next.high = ToneScale::positionOf(high);
-        next.tint = sat ? ToneState::Tint::aboveZero : state.selected == Stage::gate ? ToneState::Tint::belowLine : ToneState::Tint::aboveLine;
-        for (size_t i = 0; i < next.levels.size(); ++i)
+        for (size_t i = 0; i < next.input.size(); ++i)
         {
-            const float position = static_cast<float>(i) / static_cast<float>(ToneState::numLevels - 1);
-            const float moved = sat ? std::max(shift + contour().at(position), 0.0f) : shift;
-            next.levels[i] = ToneScale::heightOf(levels.decibels()[i] + moved);
+            next.input[i] = ToneScale::heightOf(levels.input()[i]);
+            next.kept[i] = ToneScale::heightOf(levels.kept()[i]);
+            next.reduction[i] = ToneScale::heightOf(-levels.reduction()[i]);
         }
-        dirty = dirty || levels.isMoving() || next.levels != state.levels || next.low != state.low || next.high != state.high || next.tint != state.tint;
+        if (next == state)
+            return;
         state = next;
+        repaint();
     }
 
     void ToneView::tick(const float seconds)
     {
         refreshContours();
         if (processor.spectrumFeed().pull())
-            levels.observe(processor.spectrumFeed().readBuffer(), state.selected);
+            levels.observe(processor.spectrumFeed().readBuffer(), selected == Stage::comp);
         levels.advance(seconds);
-        updateShape();
-        if (std::exchange(dirty, false))
-            repaint();
+        updateState();
     }
 
     void ToneView::select(const Stage stage)
     {
-        if (std::exchange(state.selected, stage) == stage)
+        if (std::exchange(selected, stage) == stage)
             return;
         hovered = -1;
-        updateShape();
-        dirty = true;
-        repaint();
+        updateState();
         if (onSelect)
             onSelect(stage);
     }
 
     void ToneView::edit(const Contour& newContour)
     {
-        state.contours[static_cast<size_t>(state.selected)] = newContour;
-        version = processor.setContour(state.selected, newContour);
+        contours[static_cast<size_t>(selected)] = newContour;
+        version = processor.setContour(selected, newContour);
         changed = true;
-        dirty = true;
-        repaint();
+        updateState();
     }
 
     void ToneView::paint(juce::Graphics& g)
@@ -252,18 +227,6 @@ namespace Gui
         }
 
         const auto bounds = getLocalBounds().toFloat();
-        for (size_t s = 0; s < stageNames.size(); ++s)
-        {
-            const bool selected = s == static_cast<size_t>(state.selected);
-            const float y = ToneScale::heightOf(state.contours[s].at(labelPosition[s])) * bounds.getHeight();
-            const float height = 18.0f * scale, below = y - 0.5f * bounds.getHeight();
-            const bool above = y > height * 1.5f && (below < 2.0f * scale || below > height + 6.0f * scale);
-            g.setFont(font(selected ? 14.0f : 12.5f, scale, selected ? Weight::medium : Weight::regular));
-            g.setColour(selected ? Colours::text : Colours::textDim);
-            g.drawText(stageNames[s], juce::Rectangle<float>(labelPosition[s] * bounds.getWidth(), above ? y - height - 4.0f * scale : y + 6.0f * scale,
-                                                             50.0f * scale, height), juce::Justification::centredLeft, false);
-        }
-
         const int active = dragged >= 0 ? dragged : hovered;
         for (int i = 0; i < contour().count; ++i)
         {
@@ -293,8 +256,17 @@ namespace Gui
         g.setColour(Colours::onLight);
         const auto inner = tip.reduced(9.0f * scale, 0.0f);
         g.drawText(frequencyText(ToneScale::hzAt(p.position)), inner, juce::Justification::centredLeft, false);
-        const float shown = std::abs(p.decibels) < 0.05f ? 0.0f : p.decibels;
-        g.drawText((shown > 0.0f ? "+" : "") + juce::String(shown, 1) + " dB", inner, juce::Justification::centredRight, false);
+        g.drawText(valueText(p.decibels), inner, juce::Justification::centredRight, false);
+    }
+
+    juce::String ToneView::valueText(const float decibels) const
+    {
+        const auto& threshold = selected == Stage::gate ? gateThreshold : compThreshold;
+        const float base = selected == Stage::sat ? 0.0f : threshold.load(std::memory_order_relaxed);
+        if (selected == Stage::gate && std::min(base, base + decibels) <= Parameters::minusInfinityDb)
+            return juce::String(Parameters::minusInfinityText) + " dB";
+        const float shown = Parameters::roundToStep(base + decibels);
+        return (shown > 0.0f ? "+" : "") + juce::String(shown, 1) + " dB";
     }
 
     // Inset so the end handles are not cut
@@ -303,7 +275,7 @@ namespace Gui
         const auto& p = contour().points[static_cast<size_t>(point)];
         const float width = static_cast<float>(getWidth()), height = static_cast<float>(getHeight()), edge = 9.0f * state.uiScale;
         return {std::clamp(p.position * width, edge, std::max(width - edge, edge)),
-                std::clamp(ToneScale::heightOf(p.decibels) * height, edge, std::max(height - edge, edge))};
+                std::clamp(state.lineHeightOf(p.decibels) * height, edge, std::max(height - edge, edge))};
     }
 
     int ToneView::findPoint(const juce::Point<float> position) const
@@ -323,18 +295,9 @@ namespace Gui
         return found;
     }
 
-    float ToneView::distanceToLine(const Stage stage, const juce::Point<float> position) const
+    float ToneView::distanceToLine(const juce::Point<float> position) const
     {
-        const float db = state.contours[static_cast<size_t>(stage)].at(toPosition(position.x));
-        return std::abs(ToneScale::heightOf(db) * static_cast<float>(getHeight()) - position.y);
-    }
-
-    std::optional<Stage> ToneView::findOtherLine(const juce::Point<float> position) const
-    {
-        for (const auto stage : {Stage::comp, Stage::gate, Stage::sat})
-            if (stage != state.selected && distanceToLine(stage, position) <= 6.0f * state.uiScale)
-                return stage;
-        return {};
+        return std::abs(state.lineHeightOf(contour().at(toPosition(position.x))) * static_cast<float>(getHeight()) - position.y);
     }
 
     void ToneView::setHovered(const int point)
@@ -347,10 +310,9 @@ namespace Gui
     {
         const int point = findPoint(e.position);
         setHovered(point);
-        const bool onLine = distanceToLine(state.selected, e.position) <= 8.0f * state.uiScale;
+        const bool onLine = distanceToLine(e.position) <= 8.0f * state.uiScale;
         setMouseCursor(point >= 0 ? juce::MouseCursor::DraggingHandCursor
                        : onLine   ? juce::MouseCursor::CopyingCursor
-                       : findOtherLine(e.position) ? juce::MouseCursor::PointingHandCursor
                                                    : juce::MouseCursor::NormalCursor);
     }
 
@@ -358,6 +320,7 @@ namespace Gui
     {
         finishDrag();
         refreshContours();
+        updateState();
         int point = findPoint(e.position);
         if (e.mods.isPopupMenu())
         {
@@ -367,20 +330,16 @@ namespace Gui
         if (!e.mods.isLeftButtonDown())
             return;
 
-        if (point < 0 && distanceToLine(state.selected, e.position) <= 8.0f * state.uiScale)
+        if (point < 0 && distanceToLine(e.position) <= 8.0f * state.uiScale)
         {
             const float position = toPosition(e.position.x);
             point = addPoint(position, contour().at(position));
-        }
-        else if (const auto other = findOtherLine(e.position); point < 0 && other)
-        {
-            select(*other);
-            return;
         }
         if (point < 0)
             return;
         dragged = point;
         dragStart = contour().points[static_cast<size_t>(point)];
+        dragStart.decibels = std::clamp(dragStart.decibels, state.lineDecibelsAt(1.0f), state.lineDecibelsAt(0.0f));
         mouseStart = e.position;
         repaint();
     }
@@ -392,8 +351,8 @@ namespace Gui
             return;
         auto next = contour();
         const auto i = static_cast<size_t>(dragged);
-        const float limit = contourLimit(state.selected);
-        const float decibels = dragStart.decibels + ToneScale::decibelsAt(0.5f + moved.y / static_cast<float>(std::max(getHeight(), 1)));
+        const float limit = contourLimit(selected);
+        const float decibels = dragStart.decibels - ToneScale::rangeDb * moved.y / static_cast<float>(std::max(getHeight(), 1));
         next.points[i].decibels = std::clamp(Parameters::roundToStep(decibels), -limit, limit);
         if (dragged > 0 && dragged < next.count - 1)
             next.points[i].position = std::clamp(dragStart.position + moved.x / static_cast<float>(std::max(getWidth(), 1)),
@@ -415,7 +374,7 @@ namespace Gui
         auto next = contour();
         if (next.count >= Contour::maxPoints)
             return -1;
-        const float limit = contourLimit(state.selected);
+        const float limit = contourLimit(selected);
         int i = next.count++;
         for (; i > 1 && (i == next.count - 1 || next.points[static_cast<size_t>(i - 1)].position > position); --i)
             next.points[static_cast<size_t>(i)] = next.points[static_cast<size_t>(i - 1)];

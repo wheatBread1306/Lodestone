@@ -186,11 +186,20 @@ namespace Gui
         g.fillAll(Colours::background);
         g.setFont(font(11.5f, scale));
         g.setColour(Colours::textDim);
-        for (const int db : {24, 0, -24})
+        const auto label = [&](const juce::String& text, const float height, const float x, const float width, const juce::Justification justification)
         {
-            const float y = static_cast<float>(graph.getY()) + ToneScale::heightOf(static_cast<float>(db)) * static_cast<float>(graph.getHeight());
-            g.drawText((db > 0 ? "+" : "") + juce::String(db), juce::Rectangle<float>(0.0f, y - 8.0f * scale, 37.0f * scale, 16.0f * scale),
-                       juce::Justification::centredRight, false);
+            // Keep the bottom label clear of RangeBar
+            const float y = std::min(static_cast<float>(graph.getY()) + height * static_cast<float>(graph.getHeight()), static_cast<float>(graph.getBottom()) - 7.0f * scale);
+            g.drawText(text, juce::Rectangle<float>(x * scale, y - 8.0f * scale, width * scale, 16.0f * scale), justification, false);
+        };
+        for (const int db : {0, -24, -48, -72, -96})
+            label(juce::String(db), ToneScale::heightOf(static_cast<float>(db)), 0.0f, 37.0f, juce::Justification::centredRight);
+        if (current == Stage::sat)      // Contour scale
+        {
+            g.setFont(font(10.0f, scale));
+            g.setColour(Colours::text);
+            for (const int db : {24, 0, -24})
+                label((db > 0 ? "+" : "") + juce::String(db), 0.5f + ToneScale::heightOf(static_cast<float>(db)), 881.0f, 19.0f, juce::Justification::centredLeft);
         }
         for (size_t i = 0; i < names.size(); ++i)
         {

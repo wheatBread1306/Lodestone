@@ -7,22 +7,45 @@
 
 namespace Gui
 {
+    /**
+     * Levels and gain reduction (dB) for the Tone graph. JUCE-free.
+     * Takes the local maximum before smoothing, so peaks read against per-bin thresholds.
+     */
     class ToneLevels final
     {
     public:
         static constexpr float floorDb = -140.0f;
 
-        ToneLevels() { goal.fill(floorDb); current.fill(floorDb); }
-
-        void observe(const KeySnap::SpectrumFrame& frame, KeySnap::Stage stage);
+        void observe(const KeySnap::SpectrumFrame& frame, bool showDetector);
         void advance(float seconds);
-        [[nodiscard]] const ToneState::Levels& decibels() const noexcept { return current; }
-        [[nodiscard]] bool isMoving() const noexcept { return moving; }
+
+        [[nodiscard]] const ToneState::Levels& input() const noexcept { return inputTrack.current; }
+        [[nodiscard]] const ToneState::Levels& kept() const noexcept { return keptTrack.current; }              // after the gate
+        [[nodiscard]] const ToneState::Levels& reduction() const noexcept { return reductionTrack.current; }    // >= 0
 
     private:
+        struct Track final
+        {
+            float rest;                     // value when silent
+            float riseSeconds, fallSeconds;
+            ToneState::Levels goal = filled(rest), current = filled(rest);
+
+            void advance(float seconds) noexcept;
+        };
+
+        [[nodiscard]] static ToneState::Levels filled(const float v)
+        {
+            ToneState::Levels levels;
+            levels.fill(v);
+            return levels;
+        }
+
+        // dB per bin -> evenly spaced points
+        void spread(const KeySnap::FftLayout& layout, ToneState::Levels& dest) const;
+
         std::vector<float> bins;
-        ToneState::Levels goal, current;
+        Track inputTrack{floorDb, 0.03f, 0.3f}, keptTrack{floorDb, 0.03f, 0.3f};
+        Track reductionTrack{0.0f, 0.015f, 0.06f};      // fast enough to show attack and release
         float sinceFrame = 0.0f;
-        bool moving = false;
     };
 }

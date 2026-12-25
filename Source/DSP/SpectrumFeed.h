@@ -7,11 +7,13 @@
 
 namespace KeySnap
 {
+    // One frame for the GUI. Power per bin, louder of left and right.
     struct SpectrumFrame final
     {
         BinArray gateInput, snapInput;
         BinArray compInput;
-        BinArray satInput;
+        BinArray compGain;      // linear, without makeup, lower of left and right
+        bool sidechained = false;
         FftLayout layout{};
     };
 

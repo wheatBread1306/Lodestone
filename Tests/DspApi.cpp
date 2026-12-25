@@ -124,16 +124,17 @@ KEYSNAP_API int ks_track_peaks(KeySnapEngine* e, const int mask, const float amo
     return static_cast<int>(tracker.tracks().size());
 }
 
-KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, const int stage, float* dest)
+KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, const int showDetector, float* dest)
 {
     static_cast<void>(e->feed().pull());
     Gui::ToneLevels levels;
-    for (int i = 0; i < 60; ++i)
+    for (int i = 0; i < 120; ++i)
     {
-        levels.observe(e->feed().readBuffer(), static_cast<Stage>(stage));
+        levels.observe(e->feed().readBuffer(), showDetector != 0);
         levels.advance(1.0f / 60.0f);
     }
-    std::copy(levels.decibels().begin(), levels.decibels().end(), dest);
+    for (const auto* v : {&levels.input(), &levels.kept(), &levels.reduction()})
+        dest = std::copy(v->begin(), v->end(), dest);
 }
 
 KEYSNAP_API int ks_scale_mask(const int root, const int scale)

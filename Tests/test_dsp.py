@@ -488,17 +488,44 @@ class DisplayTest(unittest.TestCase):
         noise = np.random.default_rng(9).uniform(-0.5, 0.5, (2, 48000)).astype(np.float32)
         self.assertLessEqual(len(self.tracks(noise)[0]), 96)
 
-    def test_tone_levels_follow_the_loudest_bin(self):
-        with Engine(48000, amount=0.0, compOn=1, compThresholdDb=0.0) as e:
+    def tone_levels(self, detector=0, sidechain=None, x=None, **settings):
+        with Engine(48000, **settings) as e:
             lib.ks_feed_active(e.handle, 1)
-            e.process(stereo(sine(1000.0, 48000, 1, 0.1)))
-            for stage in (GATE, COMP, SAT):
-                out = np.zeros(240, np.float32)
-                lib.ks_tone_levels(e.handle, stage, pointer(out))
-                hz = 20 * 1000 ** (np.arange(240) / 239)
-                self.assertLess(abs(np.log2(hz[out.argmax()] / 1000)), 0.1)
-                self.assertAlmostEqual(out.max(), -20, delta=1.5)      # smoothing keeps the peak level
-                self.assertLess(out[hz > 3000].max(), -80)
+            e.process(stereo(sine(1000.0, 48000, 1, 0.1)) if x is None else x, sidechain)
+            out = np.zeros((3, 240), np.float32)
+            lib.ks_tone_levels(e.handle, detector, pointer(out))
+            return 20 * 1000 ** (np.arange(240) / 239), out, e.feed(COMP_GAIN)
+
+    def test_tone_levels(self):
+        hz, (entered, kept, reduction), _ = self.tone_levels()
+        self.assertLess(abs(np.log2(hz[entered.argmax()] / 1000)), 0.1)
+        self.assertAlmostEqual(entered.max(), -20, delta=1.5)       # smoothing keeps the peak level
+        self.assertLess(entered[hz > 3000].max(), -80)
+        np.testing.assert_allclose(kept, entered, atol=0.05)
+        self.assertEqual(reduction.max(), 0)
+
+    def test_reduction_is_the_real_gain(self):
+        seen = []
+        for ratio in (2.0, 20.0):
+            hz, (_, _, reduction), gain = self.tone_levels(compOn=1, compThresholdDb=-40.0, compRatio=ratio, compMakeupDb=12.0)
+            self.assertAlmostEqual(reduction.max(), -20 * np.log10(gain.min()), delta=0.03)
+            self.assertLess(reduction[(hz < 700) | (hz > 1400)].max(), 0.1)
+            seen.append(reduction.max())
+        self.assertGreater(seen[1], seen[0] + 5)
+
+    def test_gated_sound_is_removed_from_the_shape(self):
+        x = stereo(sine(300.0, 48000, 1, 0.3) + sine(3000.0, 48000, 1, 0.003))
+        hz, (entered, kept, _), _ = self.tone_levels(x=x, gateDb=-40.0)
+        quiet = (hz > 2700) & (hz < 3300)
+        self.assertGreater(entered[quiet].max(), -53)
+        self.assertLess(kept[quiet].max(), -100)
+        self.assertAlmostEqual(kept.max(), entered.max(), delta=0.1)
+
+    def test_sidechain_is_shown_only_for_the_compressor(self):
+        side = stereo(sine(5000.0, 48000, 1, 0.1))
+        for detector, expected in ((0, 1000), (1, 5000)):
+            hz, (entered, _, _), _ = self.tone_levels(detector, side, compOn=1, compSidechain=1)
+            self.assertLess(abs(np.log2(hz[entered.argmax()] / expected)), 0.1)
 
 
 if __name__ == "__main__":

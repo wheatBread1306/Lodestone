@@ -9,6 +9,17 @@ namespace KeySnap
 {
     namespace
     {
+        void writeGain(const BinArray& gain, const size_t channel, const int bins, BinArray& dest) noexcept
+        {
+            const float* const __restrict in = gain.data();
+            float* const __restrict out = dest.data();
+            if (channel == 0)
+                std::copy_n(in, bins, out);
+            else
+                for (int i = 0; i < bins; ++i)
+                    out[i] = std::min(out[i], in[i]);
+        }
+
         void writePower(const Spectrum& spectrum, const size_t channel, const int bins, BinArray& dest) noexcept
         {
             const float* const __restrict re = spectrum.re.data();
@@ -176,9 +187,9 @@ namespace KeySnap
                 if (!compWasOn)
                     compressors[c].reset();
                 compressors[c].process(spectrum, detector, settings.comp, contourMap.compOffset(), range);
+                if (shown != nullptr)
+                    writeGain(compressors[c].gains(), c, bins, shown->compGain);
             }
-            if (shown != nullptr)
-                writePower(spectrum, c, bins, shown->satInput);
             if (settings.satOn)
                 BinSaturator::process(spectrum, contourMap.drive(), settings.satShape, settings.satLevelDb, range);
         }
@@ -186,6 +197,9 @@ namespace KeySnap
 
         if (shown != nullptr)
         {
+            if (!settings.compOn)
+                std::fill_n(shown->compGain.data(), bins, 1.0f);
+            shown->sidechained = useSidechain;
             shown->layout = layout;
             spectrumFeed.publish();
         }

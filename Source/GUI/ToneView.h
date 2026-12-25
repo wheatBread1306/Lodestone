@@ -6,7 +6,6 @@
 #include "ToneState.h"
 
 #include <functional>
-#include <optional>
 #include <vector>
 
 namespace Gui
@@ -19,18 +18,13 @@ namespace Gui
         [[nodiscard]] const juce::Image& image() const noexcept { return target; }
 
     private:
-        struct Line final
-        {
-            std::vector<float> top, bottom;
-        };
-
         void updateColumns(const ToneState& state, float pixelScale);
         void blend(juce::Colour colour) noexcept;
-        void blendLine(juce::Colour colour, const Line& line, float y) noexcept;
+        void blendBetween(juce::Colour colour, const std::vector<float>& top, const std::vector<float>& bottom, float y) noexcept;
 
         juce::Image target;
-        std::vector<float> shape, tintTop, tintBottom, shade, height;
-        std::array<Line, static_cast<size_t>(KeySnap::numStages)> lines;
+        // per column: y in pixels, and brightness
+        std::vector<float> inputTop, keptTop, bandBottom, bandInner, lineY, lineTop, lineBottom, above, below, shade;
         std::vector<float> red, green, blue, coverage;      // one row
     };
 
@@ -55,8 +49,8 @@ namespace Gui
     private:
         void tick(float seconds);
         void refreshContours();
-        void updateShape();
-        [[nodiscard]] const KeySnap::Contour& contour() const noexcept { return state.contours[static_cast<size_t>(state.selected)]; }
+        void updateState();
+        [[nodiscard]] const KeySnap::Contour& contour() const noexcept { return state.line; }
         void edit(const KeySnap::Contour& changed);
         int addPoint(float position, float decibels);       // index, or -1
         void removePoint(int point);
@@ -64,13 +58,15 @@ namespace Gui
         void setHovered(int point);
         [[nodiscard]] juce::Point<float> pointPosition(int point) const;
         [[nodiscard]] int findPoint(juce::Point<float> position) const;     // -1 if none
-        [[nodiscard]] float distanceToLine(KeySnap::Stage stage, juce::Point<float> position) const;
-        [[nodiscard]] std::optional<KeySnap::Stage> findOtherLine(juce::Point<float> position) const;
+        [[nodiscard]] float distanceToLine(juce::Point<float> position) const;
+        [[nodiscard]] juce::String valueText(float decibels) const;
         [[nodiscard]] float toPosition(float x) const { return std::clamp(x / static_cast<float>(std::max(getWidth(), 1)), 0.0f, 1.0f); }
-        [[nodiscard]] float toDecibels(float y) const { return ToneScale::decibelsAt(y / static_cast<float>(std::max(getHeight(), 1))); }
+        [[nodiscard]] float toDecibels(float y) const { return state.lineDecibelsAt(y / static_cast<float>(std::max(getHeight(), 1))); }
 
         KeySnapAudioProcessor& processor;
         const std::atomic<float> &gateThreshold, &compThreshold, &satDrive, &rangeLow, &rangeHigh;
+        KeySnap::Contours contours;
+        KeySnap::Stage selected = KeySnap::Stage::comp;
         ToneState state;
         ToneLevels levels;
         std::uint32_t version;
@@ -81,7 +77,6 @@ namespace Gui
         juce::Point<float> mouseStart;
 
         ToneImage fallback;
-        bool dirty = true;
         FrameClock clock;
     };
 }
