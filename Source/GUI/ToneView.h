@@ -21,12 +21,10 @@ namespace Gui
         void updateColumns(const ToneState& state, float pixelScale);
         void blend(juce::Colour colour) noexcept;
         void blendBetween(juce::Colour colour, const std::vector<float>& top, const std::vector<float>& bottom, float y) noexcept;
-        void blendKept(float y) noexcept;
 
         juce::Image target;
         // per column: y in pixels, and brightness
         std::vector<float> inputTop, keptTop, bandBottom, bandInner, lineY, lineTop, lineBottom, above, below, shade;
-        std::vector<float> keptRed, keptGreen, keptBlue;
         std::vector<float> red, green, blue, coverage;      // one row
     };
 

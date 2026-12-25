@@ -3,7 +3,6 @@
 #include "../DSP/Contour.h"
 #include "../Util/ApproxMath.h"
 
-#include <algorithm>
 #include <array>
 
 namespace Gui
@@ -28,9 +27,6 @@ namespace Gui
 
         [[nodiscard]] constexpr float heightOf(const float db) noexcept { return db * (-1.0f / rangeDb); }
 
-        inline constexpr float heatOffset = 1.3f, heatSlope = 1.6f;
-        [[nodiscard]] constexpr float heatOf(const float height) noexcept { return std::clamp(heatOffset - heatSlope * height, 0.0f, 1.0f); }
-
         // +/-48 dB around the centre; independent of Threshold and Drive
         [[nodiscard]] constexpr float lineHeightOf(const float db) noexcept { return 0.5f + heightOf(db); }
         [[nodiscard]] constexpr float lineDecibelsAt(const float height) noexcept { return (0.5f - height) * rangeDb; }
@@ -44,7 +40,7 @@ namespace Gui
 
         Levels input{}, kept{};
         Levels reduction{};             // Comp only, from the top
-        bool heat = false;
+        bool highlightKept = false;
 
         KeySnap::Contour line{};        // y in dB
         float low = 0.0f, high = 1.0f;  // low <= high

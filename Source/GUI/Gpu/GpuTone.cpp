@@ -17,7 +17,7 @@ namespace Gpu
         {
             float width, height, originX, originY;
             float lowX, highX, zeroY, zeroHalfWidth;
-            float lineHalfWidth, lineCount, bandEdgeWidth, useHeat;
+            float lineHalfWidth, lineCount, bandEdgeWidth, padding;
             std::array<std::array<float, 4>, numColours> colours;
             std::array<std::array<float, 2>, KeySnap::Contour::maxPoints> points;
             std::array<Gui::ToneState::Levels, 3> levels;
@@ -25,7 +25,6 @@ namespace Gpu
 
         static_assert(sizeof(ParamsData) == (3 + numColours + 8 + 180) * 4 * sizeof(float), "keep in sync with Params");
         static_assert(Gui::ToneScale::outsideRangeGain == 0.45f, "keep in sync with tone.wgsl");
-        static_assert(Gui::ToneScale::heatOffset == 1.3f && Gui::ToneScale::heatSlope == 1.6f, "keep in sync with tone.wgsl");
     }
 
     void ToneRenderer::create(webgpu::Device& device, const WGPUTextureFormat format)
@@ -74,14 +73,13 @@ namespace Gpu
             for (size_t i = 0; i < p.levels[curve].size(); ++i)
                 p.levels[curve][i] = (*sources[curve])[i] * height;
 
-        p.useHeat = state.heat ? 1.0f : 0.0f;
         const auto set = [&p](const Colour index, const juce::Colour c)
         {
             p.colours[index] = {c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue(), 1.0f};
         };
         set(background, Colours::well);
         set(gated, Colours::silhouetteGated);
-        set(silhouette, Colours::silhouette);
+        set(silhouette, state.highlightKept ? Colours::accent : Colours::silhouette);
         set(band, Colours::reduction);
         set(bandEdge, Colours::accent);
         set(zeroLine, Colours::zeroLine);

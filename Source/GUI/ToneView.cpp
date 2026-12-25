@@ -27,7 +27,7 @@ namespace Gui
     {
         const auto width = static_cast<size_t>(target.getWidth());
         const float fullHeight = static_cast<float>(target.getHeight());
-        for (auto* v : {&inputTop, &keptTop, &bandBottom, &bandInner, &lineY, &lineTop, &lineBottom, &above, &below, &shade, &keptRed, &keptGreen, &keptBlue, &red, &green, &blue, &coverage})
+        for (auto* v : {&inputTop, &keptTop, &bandBottom, &bandInner, &lineY, &lineTop, &lineBottom, &above, &below, &shade, &red, &green, &blue, &coverage})
             v->resize(width);
         std::fill(above.begin(), above.end(), 0.0f);
         std::fill(below.begin(), below.end(), fullHeight);
@@ -42,10 +42,6 @@ namespace Gui
             const auto at = [&](const ToneState::Levels& v) { return (v[i] + (v[i + 1] - v[i]) * (n - static_cast<float>(i))) * fullHeight; };
             inputTop[x] = at(state.input);
             keptTop[x] = at(state.kept);
-            const auto colour = Colours::silhouette.interpolatedWith(Colours::accent, state.heat ? ToneScale::heatOf(keptTop[x] / fullHeight) : 0.0f);
-            keptRed[x] = colour.getFloatRed();
-            keptGreen[x] = colour.getFloatGreen();
-            keptBlue[x] = colour.getFloatBlue();
             bandBottom[x] = at(state.reduction);
             bandInner[x] = bandBottom[x] - ToneScale::bandEdge * pixelScale;
             lineY[x] = std::clamp(ToneScale::lineHeightOf(state.line.at(position)) * fullHeight, half, fullHeight - half);
@@ -88,22 +84,6 @@ namespace Gui
         blend(colour);
     }
 
-    void ToneImage::blendKept(const float y) noexcept
-    {
-        const auto mix = [this, y](const std::vector<float>& source, std::vector<float>& dest)
-        {
-            const float* const __restrict top = keptTop.data();
-            const float* const __restrict from = source.data();
-            float* const __restrict to = dest.data();
-            const size_t width = dest.size();
-            for (size_t x = 0; x < width; ++x)
-                to[x] += (from[x] - to[x]) * std::clamp(y + 1.0f - top[x], 0.0f, 1.0f);
-        };
-        mix(keptRed, red);
-        mix(keptGreen, green);
-        mix(keptBlue, blue);
-    }
-
     void ToneImage::render(const ToneState& state, const int width, const int fullHeight, const float pixelScale)
     {
         if (target.getWidth() != width || target.getHeight() != fullHeight)
@@ -121,7 +101,7 @@ namespace Gui
             std::fill(blue.begin(), blue.end(), Colours::well.getFloatBlue());
 
             blendBetween(Colours::silhouetteGated, inputTop, below, y);
-            blendKept(y);
+            blendBetween(state.highlightKept ? Colours::accent : Colours::silhouette, keptTop, below, y);
             blendBetween(Colours::accent, above, bandBottom, y);
             blendBetween(Colours::reduction, above, bandInner, y);
             std::fill(coverage.begin(), coverage.end(), std::max(std::min(y + 1.0f, zero + zeroHalf) - std::max(y, zero - zeroHalf), 0.0f));
@@ -175,7 +155,7 @@ namespace Gui
         next.low = ToneScale::positionOf(low);
         next.high = ToneScale::positionOf(high);
         const bool gate = selected == Stage::gate, comp = selected == Stage::comp;
-        next.heat = gate;
+        next.highlightKept = gate;
         for (size_t i = 0; i < next.input.size(); ++i)
         {
             next.input[i] = ToneScale::heightOf(gate ? levels.input()[i] : levels.kept()[i]);
