@@ -6,7 +6,8 @@
 #include <algorithm>
 
 LodestoneAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorValueTreeState& s)
-    : mode(*s.getRawParameterValue(Parameters::MODE_ID)),
+    : quality(*s.getRawParameterValue(Parameters::QUALITY_ID)),
+      mode(*s.getRawParameterValue(Parameters::MODE_ID)),
       root(*s.getRawParameterValue(Parameters::ROOT_ID)),
       scale(*s.getRawParameterValue(Parameters::SCALE_ID)),
       rangeLow(*s.getRawParameterValue(Parameters::RANGE_LOW_ID)),
@@ -37,6 +38,24 @@ LodestoneAudioProcessor::LodestoneAudioProcessor()
                      .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)
                      .withOutput("Output", juce::AudioChannelSet::stereo(), true))
 {
+    apvts.addParameterListener(Parameters::QUALITY_ID, this);
+}
+
+LodestoneAudioProcessor::~LodestoneAudioProcessor()
+{
+    apvts.removeParameterListener(Parameters::QUALITY_ID, this);
+}
+
+// The engine follows on its next block
+void LodestoneAudioProcessor::parameterChanged(const juce::String&, float)
+{
+    if (getSampleRate() > 0.0)
+        setLatencySamples(currentLayout().latency());
+}
+
+Lodestone::FftLayout LodestoneAudioProcessor::currentLayout() const noexcept
+{
+    return Lodestone::FftLayout::forSampleRate(getSampleRate(), readSettings().quality);
 }
 
 bool LodestoneAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -55,7 +74,7 @@ bool LodestoneAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts)
 double LodestoneAudioProcessor::getTailLengthSeconds() const
 {
     const double rate = getSampleRate();
-    return rate > 0.0 ? Lodestone::FftLayout::forSampleRate(rate).latency() / rate : 0.0;
+    return rate > 0.0 ? currentLayout().latency() / rate : 0.0;
 }
 
 void LodestoneAudioProcessor::prepareToPlay(const double sampleRate, int)
@@ -83,6 +102,7 @@ Lodestone::LodestoneEngine::Settings LodestoneAudioProcessor::readSettings() con
         delta = Lodestone::Delta::off;
 
     return {
+        .quality = static_cast<Lodestone::Quality>(index(raw.quality)),
         .mode = static_cast<Lodestone::TargetMode>(index(raw.mode)),
         .keyMask = Lodestone::NoteTarget::scaleMask(index(raw.root), static_cast<Lodestone::Scale>(index(raw.scale))),
         .amount = value(raw.amount) * 0.01f,

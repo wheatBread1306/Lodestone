@@ -169,6 +169,24 @@ class PluginTest(unittest.TestCase):
             with Plugin(main=main, sidechain=sidechain):
                 pass
 
+    def test_quality_changes_the_latency(self):
+        x = np.random.default_rng(1).uniform(-1, 1, (2, 20000)).astype(np.float32)
+        for rate, live in ((44100, 512), (96000, 1024), (192000, 2048)):
+            with Plugin(rate, amount=0) as p:
+                for quality, latency in ((1, live), (0, live * 8), (1, live)):
+                    p.set(quality=quality)
+                    self.assertEqual(Plugin.api.kp_latency(p.handle), latency)
+                    y = p.process(x)
+                    if latency < 10000:
+                        np.testing.assert_allclose(y[:, latency:], x[:, :-latency], atol=1e-6)
+
+    def test_live_bypass(self):
+        x = np.random.default_rng(1).uniform(-1, 1, (2, 40000)).astype(np.float32)
+        with Plugin(quality=1, compOn=1, compThreshold=-60) as p:
+            p.process(x)
+            y = p.process(x, bypassed=True)
+        np.testing.assert_array_equal(y[:, 8192:], x[:, 8192 - 512:-512])
+
     def test_bypass_is_delayed_input(self):
         x = np.random.default_rng(1).uniform(-1, 1, (2, 40000)).astype(np.float32)
         with Plugin(amount=100, compOn=1, compThreshold=-60, output=6) as p:
@@ -249,9 +267,10 @@ class PluginTest(unittest.TestCase):
         self.assertLess(abs(cents(peak(y[0, 60000:], RATE)[0], note_to_hz(60))), 1.0)     # held notes survive
 
     def test_state_round_trip(self):
-        values = dict(mode=1, root=7, scale=3, rangeLow=100, amount=40, gateThreshold=-50, compOn=1, compRatio=8, output=-6)
+        values = dict(quality=1, mode=1, root=7, scale=3, rangeLow=100, amount=40, gateThreshold=-50, compOn=1, compRatio=8, output=-6)
         with Plugin(**values) as a, Plugin() as b:
             Plugin.api.kp_copy_state(a.handle, b.handle)
+            self.assertEqual(Plugin.api.kp_latency(b.handle), 512)
             for name, value in values.items():
                 self.assertAlmostEqual(b.get(name), value, delta=abs(value) * 1e-3 + 1e-3)
 
@@ -496,13 +515,17 @@ class EditorTest(unittest.TestCase):
             self.assertEqual(p.api.kp_close_menus(), 1)
             p.click((131, 479))
             self.assertEqual(p.get("mode"), 1)
+            p.click((270, 479))
+            self.assertEqual(p.get("quality"), 1)
+            p.click((210, 479))
+            self.assertEqual(p.get("quality"), 0)
             p.click((KEY[0], 430))                                      # ignored in MIDI mode
             self.assertEqual(p.get("root"), 6)
             p.drag((680, 32), (640, 32))
             self.assertAlmostEqual(p.get("mix"), 80, delta=1)
 
 
-SONG = dict(mode=1, root=5, scale=3)
+SONG = dict(quality=1, mode=1, root=5, scale=3)
 SOUND = dict(rangeLow=100, rangeHigh=5000, amount=42.5, gateOn=0, gateThreshold=-60, compOn=1, compSidechain=1, compThreshold=-33.3,
              compRatio=7.5, compAttack=5, compRelease=321, compMakeup=3, satOn=1, satDrive=12, satShape=3, satLevel=-6, delta=2,
              mix=55.5, output=-4.5)

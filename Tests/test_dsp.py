@@ -35,8 +35,8 @@ class NullTest(unittest.TestCase):
 
     def check(self, x, rate, block, **settings):
         with Engine(rate, x.shape[0], **settings) as e:
-            self.assertEqual(e.latency, RATES[rate])
             y = e.process(x, block=block)
+            self.assertEqual(e.latency, RATES[rate] // (8 if settings.get("quality") else 1))
             n = e.latency
         delayed = np.concatenate([np.zeros((x.shape[0], n), np.float32), x[:, :-n]], axis=1)
         return float(np.abs(y - delayed).max())
@@ -56,7 +56,7 @@ class NullTest(unittest.TestCase):
             for name, x in signals.items():
                 for block in (1, 64, 1000, 4096):
                     for channels in (1, 2):
-                        for mode in (dict(amount=0.0), dict(mode=MIDI, amount=1.0)):
+                        for mode in (dict(amount=0.0), dict(mode=MIDI, amount=1.0), dict(amount=0.0, quality=LIVE)):
                             with self.subTest(rate=rate, signal=name, block=block, channels=channels, **mode):
                                 error = self.check(x[:channels], rate, block, **mode)
                                 worst = max(worst, error)
@@ -65,9 +65,80 @@ class NullTest(unittest.TestCase):
 
     def test_dry_is_exact(self):
         x = np.random.default_rng(3).uniform(-1, 1, (2, 20000)).astype(np.float32)
-        with Engine(48000, mix=0.0, amount=1.0) as e:
-            y = e.process(x, block=333)
-            np.testing.assert_array_equal(y[:, e.latency:], x[:, :-e.latency])
+        for quality in (HQ, LIVE):
+            with Engine(48000, mix=0.0, amount=1.0, quality=quality) as e:
+                y = e.process(x, block=333)
+                np.testing.assert_array_equal(y[:, e.latency:], x[:, :-e.latency])
+
+
+class LiveTest(unittest.TestCase):
+    def test_tones(self):
+        worst = -200.0
+        for rate in (44100, 48000, 96000, 192000):
+            for source, target in [(61, 60), (61.3, 62), (69.39, 69), (49, 48), (85, 84), (97, 96), (64.4, 64)]:
+                with self.subTest(rate=rate, source=source), Engine(rate, amount=1.0, quality=LIVE) as e:
+                    y = e.process(stereo(sine(note_to_hz(source), rate, 2.5, 0.5)))[0, RATES[rate] * 3:]
+                    frequency, amplitude = peak(y, rate)
+                    self.assertLess(abs(cents(frequency, note_to_hz(target))), 1.0)
+                    self.assertLess(abs(db(amplitude / 0.5)), 0.5)
+                    f, m = spectrum(y, rate)
+                    worst = max(worst, db(m[np.abs(f - frequency) > 8.0].max() / amplitude))
+        print(f"\n  live: loudest sideband {worst:.1f} dB")
+        self.assertLess(worst, -35.0)
+
+    def test_switching_equals_a_fresh_start(self):
+        x = np.random.default_rng(5).uniform(-0.5, 0.5, (2, 30000)).astype(np.float32)
+        settings = dict(amount=1.0, gateDb=-50.0, compOn=1, compThresholdDb=-40.0, satOn=1, driveDb=12.0)
+        for quality in (HQ, LIVE):
+            with Engine(48000, quality=1 - quality, **settings) as e, Engine(48000, quality=quality, **settings) as fresh:
+                e.process(x)
+                e.set(quality=quality)
+                np.testing.assert_array_equal(e.process(x), fresh.process(x))
+                self.assertEqual(e.latency, fresh.latency)
+
+    def test_times_match_hq(self):
+        """Gate and Comp gains after the same time, on a bin centre."""
+        k, rate = 100, 48000
+        x = stereo(sine(k * rate / 4096, rate, 2, 0.5))
+        for settings, which in ((dict(gateDb=-1.0), GATE_GAIN), (dict(compOn=1, compThresholdDb=-40.0, compAttackMs=100.0), COMP_GAIN)):
+            gains = []
+            for quality in (HQ, LIVE):
+                with Engine(rate, quality=quality, compReleaseMs=1000.0) as e:
+                    lib.ks_feed_active(e.handle, 1)
+                    e.process(x[:, :20480])
+                    e.set(**settings)
+                    e.process(x[:, 20480:20480 + 2048])
+                    gains.append(db(e.feed(which)[k]))
+            self.assertAlmostEqual(*gains, delta=0.5)
+
+    def test_comp_curve(self):
+        """Per bin only: the level of the whole tone differs from HQ, since the output comes from the window's end."""
+        k, rate = 100, 48000
+        with Engine(rate, quality=LIVE, compOn=1, compThresholdDb=-40.0, compRatio=4.0) as e:
+            lib.ks_feed_active(e.handle, 1)
+            e.process(stereo(sine(k * rate / 4096, rate, 2, 0.1)))
+            self.assertAlmostEqual(db(e.feed(COMP_GAIN)[k]), -15.0, delta=0.1)
+
+    def test_levels_match_hq(self):
+        k, rate = 100, 48000
+        x = stereo(sine(k * rate / 4096, rate, 2, 0.1))
+        for settings in (dict(satOn=1, driveDb=18.0), dict(gateDb=-60.0), dict(gateDb=-18.0)):
+            levels = []
+            for quality in (HQ, LIVE):
+                with Engine(rate, quality=quality, **settings) as e:
+                    levels.append(db(np.sqrt(np.mean(e.process(x)[0, -40000:] ** 2)) + 1e-4))
+            with self.subTest(settings):
+                self.assertAlmostEqual(*levels, delta=1.5)       # window shapes differ
+
+    def test_gain_changes_are_smooth(self):
+        x = np.full((2, 24000), 0.5, np.float32)
+        for block in (1, 7, 480, 4096):
+            with Engine(48000, quality=LIVE) as e:
+                e.process(x[:, :12000 + block], block=block)
+                e.set(outputDb=-24.0)
+                y = e.process(x, block=block)[0]
+                self.assertLess(np.abs(np.diff(y)).max(), 0.001)
+                self.assertAlmostEqual(y[-1], 0.5 * 10 ** (-24 / 20), delta=1e-4)
 
 
 class NoteTest(unittest.TestCase):
@@ -465,10 +536,10 @@ class DisplayTest(unittest.TestCase):
             return out[:lib.ks_track_peaks(e.handle, mask, amount, low, high, pointer(out))], y
 
     def test_dots_match_the_sound(self):
-        for rate in (44100, 96000):
+        for rate, quality in ((44100, HQ), (96000, HQ), (44100, LIVE), (96000, LIVE)):
             for note in (45.3, 57.6, 69.2, 80.7, 97.4):
-                with self.subTest(rate=rate, note=note):
-                    dots, y = self.tracks(stereo(sine(note_to_hz(note), rate, 1, 0.3)), rate, amount=1.0)
+                with self.subTest(rate=rate, note=note, quality=quality):
+                    dots, y = self.tracks(stereo(sine(note_to_hz(note), rate, 1, 0.3)), rate, amount=1.0, quality=quality)
                     self.assertEqual(len(dots), 1)
                     self.assertAlmostEqual(dots[0, 0], note, delta=0.03)
                     heard = peak(y[0, -rate // 2:], rate)[0]

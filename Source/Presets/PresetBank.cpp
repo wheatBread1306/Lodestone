@@ -20,7 +20,8 @@ PresetBank::PresetBank(LodestoneAudioProcessor& p)
     for (auto* const parameter : p.getParameters())
         if (auto* const ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter))
             if (const auto& id = ranged->paramID;
-                id != Parameters::MODE_ID && id != Parameters::ROOT_ID && id != Parameters::SCALE_ID)
+                id != Parameters::MODE_ID && id != Parameters::ROOT_ID && id != Parameters::SCALE_ID
+                && id != Parameters::QUALITY_ID)
                 parameters.push_back(ranged);
 
     const auto path = juce::SystemStats::getEnvironmentVariable("LODESTONE_PRESETS", {});

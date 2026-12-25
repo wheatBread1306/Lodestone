@@ -20,6 +20,7 @@ namespace Lodestone
     public:
         struct Settings final
         {
+            Quality quality = Quality::hq;              // changing it clears the signal
             TargetMode mode = TargetMode::key;
             NoteMask keyMask = 0;
             float amount = 1.0f;
@@ -78,6 +79,8 @@ namespace Lodestone
         [[nodiscard]] NoteMask heldMask() const noexcept { return displayMask.load(std::memory_order_relaxed); }
 
     private:
+        void applyLayout() noexcept;
+        [[nodiscard]] int rampLength() const noexcept { return layout.size() / overlap; }
         void processFrame(bool sidechainConnected) noexcept;
         [[nodiscard]] BinRange currentRange() const noexcept;
         [[nodiscard]] StftFrame::Gains targetGains() const noexcept;
@@ -99,12 +102,13 @@ namespace Lodestone
         TripleBuffer<Contours> contourFeed;
         ContourMap contourMap;
 
-        // A frame is centred 2 hops back, so notes are delayed to match
+        // Output is centred 2 hops back, so notes are delayed to match
         std::array<NoteMask, 2> heldHistory{};
 
-        // Mix and Output ramp over one hop
+        // Mix and Output ramp over rampLength() samples
         StftFrame::Gains gains{}, gainGoal{};
         int rampRemaining = 0;
+        int samplesToDisplay = 0;   // until the next frame for the GUI
         bool snapGains = true;      // next process() starts without a ramp
         bool compWasOn = false;
 

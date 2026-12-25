@@ -29,7 +29,8 @@ namespace Lodestone
                 dest[i] += a[i] * (b[i] * scale);
         }
 
-        // The next four read the input before overwriting it; old ring values become the dry signal
+        // The next four read the input before overwriting it.
+        // delayed: the dry signal, or nullptr if it is the old value of input.
         void exchangeWet(float* const __restrict host, float* const __restrict input,
                          const float* const __restrict wet, const float wetGain, const int num) noexcept
         {
@@ -40,36 +41,39 @@ namespace Lodestone
             }
         }
 
-        void exchangeDry(float* const __restrict host, float* const __restrict input, const float dryGain,
-                         const int num) noexcept
+        template <bool separate>
+        void exchangeDry(float* const __restrict host, float* const __restrict input,
+                         const float* const __restrict delayed, const float dryGain, const int num) noexcept
         {
             for (int i = 0; i < num; ++i)
             {
-                const float dry = input[i];
+                const float dry = separate ? delayed[i] : input[i];
                 input[i] = host[i];
                 host[i] = dry * dryGain;
             }
         }
 
+        template <bool separate>
         void exchangeBoth(float* const __restrict host, float* const __restrict input,
-                          const float* const __restrict wet, const float wetGain, const float dryGain,
+                          const float* const __restrict delayed, const float* const __restrict wet, const float wetGain, const float dryGain,
                           const int num) noexcept
         {
             for (int i = 0; i < num; ++i)
             {
-                const float dry = input[i];
+                const float dry = separate ? delayed[i] : input[i];
                 input[i] = host[i];
                 host[i] = wet[i] * wetGain + dry * dryGain;
             }
         }
 
+        template <bool separate>
         void exchangeRamped(float* const __restrict host, float* const __restrict input,
-                            const float* const __restrict wet, const float* const __restrict ramp,
+                            const float* const __restrict delayed, const float* const __restrict wet, const float* const __restrict ramp,
                             const StftFrame::Gains from, const StftFrame::Gains step, const int num) noexcept
         {
             for (int i = 0; i < num; ++i)
             {
-                const float dry = input[i];
+                const float dry = separate ? delayed[i] : input[i];
                 input[i] = host[i];
                 host[i] = wet[i] * (from.wet + step.wet * ramp[i]) + dry * (from.dry + step.dry * ramp[i]);
             }
@@ -153,12 +157,61 @@ namespace Lodestone
         channels = std::clamp(numChannels, 1, maxChannels);
         fft.prepare(layout.order);
 
+        makeHann(windowSets[static_cast<size_t>(Quality::hq)]);
+        makeLowLatency(windowSets[static_cast<size_t>(Quality::live)]);
+        for (int i = 0; i < maxHopSize; ++i)
+            ramp[static_cast<size_t>(i)] = static_cast<float>(i + 1);
+        reset();
+    }
+
+    void StftFrame::makeHann(Windows& dest) const noexcept
+    {
         const int size = layout.size();
         const float scale = 1.0f / static_cast<float>(size);
         for (int i = 0; i < size; ++i)
-            window[static_cast<size_t>(i)] = 0.5f - 0.5f * ApproxMath::precise_cos_cycle(static_cast<float>(i) * scale);
-        for (int i = 0; i < maxHopSize; ++i)
-            ramp[static_cast<size_t>(i)] = static_cast<float>(i + 1);
+        {
+            const float w = 0.5f - 0.5f * ApproxMath::precise_cos_cycle(static_cast<float>(i) * scale);
+            dest.analysis[static_cast<size_t>(i)] = dest.synthesis[static_cast<size_t>(i)] = w;
+        }
+        dest.analysisScale = 4.0f * scale;
+        dest.synthesisScale = 1.0f / 6.0f;      // 4 from analysis and the inverse FFT, 1.5 from the Hann^2 overlap
+    }
+
+    void StftFrame::makeLowLatency(Windows& dest) const noexcept
+    {
+        FftLayout live = layout;
+        live.quality = Quality::live;
+        const int size = live.size();
+        const int length = live.latency();
+        const int fall = length / 2;
+        const int rise = size - fall;
+        dest.synthesis.fill(0.0f);
+
+        // sin^2 rise, cosine fall. Samples sit at half steps, so the divisor below is never 0.
+        for (int i = 0; i < rise; ++i)
+        {
+            const float s = ApproxMath::precise_sin_cycle(0.25f * (static_cast<float>(i) + 0.5f) / static_cast<float>(rise));
+            dest.analysis[static_cast<size_t>(i)] = s * s;
+        }
+        for (int i = 0; i < fall; ++i)
+        {
+            const float position = 0.25f * (static_cast<float>(i) + 0.5f) / static_cast<float>(fall);
+            const float falling = ApproxMath::precise_cos_cycle(position);
+            const float rising = ApproxMath::precise_sin_cycle(position);
+            dest.analysis[static_cast<size_t>(rise + i)] = dest.synthesis[static_cast<size_t>(rise + i)] = falling;
+            const auto before = static_cast<size_t>(rise - fall + i);
+            dest.synthesis[before] = rising * rising / dest.analysis[before];
+        }
+
+        // Window sum: rise / 2 + fall * 2 / pi. The Hann product overlaps to 2.
+        const float sum = 0.5f * static_cast<float>(rise) + 0.6366197724f * static_cast<float>(fall);
+        dest.analysisScale = 2.0f / sum;
+        dest.synthesisScale = 0.25f * sum / static_cast<float>(size);
+    }
+
+    void StftFrame::setQuality(const Quality quality) noexcept
+    {
+        layout.quality = quality;
         reset();
     }
 
@@ -191,14 +244,20 @@ namespace Lodestone
             float* const __restrict host = io.host[c];
             float* const __restrict input = inputRing.v[c].data() + position;
             const float* const __restrict wet = outputRing.v[c].data() + position;
+            // hop() <= latency(), so this range never overlaps the one being written
+            const float* const __restrict delayed = inputRing.v[c].data() + ((position - layout.latency()) & (layout.size() - 1));
+            const bool separate = layout.latency() != layout.size();
             if (!constant)
-                exchangeRamped(host, input, wet, ramp.data(), io.from, step, num);
+                separate ? exchangeRamped<true>(host, input, delayed, wet, ramp.data(), io.from, step, num)
+                         : exchangeRamped<false>(host, input, nullptr, wet, ramp.data(), io.from, step, num);
             else if (io.to.dry == 0.0f)
                 exchangeWet(host, input, wet, io.to.wet, num);
             else if (io.to.wet == 0.0f)
-                exchangeDry(host, input, io.to.dry, num);
+                separate ? exchangeDry<true>(host, input, delayed, io.to.dry, num)
+                         : exchangeDry<false>(host, input, nullptr, io.to.dry, num);
             else
-                exchangeBoth(host, input, wet, io.to.wet, io.to.dry, num);
+                separate ? exchangeBoth<true>(host, input, delayed, wet, io.to.wet, io.to.dry, num)
+                         : exchangeBoth<false>(host, input, nullptr, wet, io.to.wet, io.to.dry, num);
         }
 
         // Write zeros for one ring length after disconnecting
@@ -227,14 +286,16 @@ namespace Lodestone
     {
         const int size = layout.size();
         const int hop = layout.hop();
-        const float scale = 4.0f / static_cast<float>(size);
+        const int centre = layout.latency() / 2;       // from the frame's end
+        const float scale = windows().analysisScale;
+        const float* const analysis = windows().analysis.data();
 
-        // Swap halves so phase is relative to the frame centre
+        // Rotate so phase is relative to the centre
         for (int start = 0; start < size; start += hop)
         {
-            const float* const __restrict w = window.data() + start;
+            const float* const __restrict w = analysis + start;
             const int ringIndex = (position + start) & (size - 1);
-            const int workIndex = (start + size / 2) & (size - 1);
+            const int workIndex = (start + centre) & (size - 1);
             multiply(ring.v[0].data() + ringIndex, w, work.re.data() + workIndex, hop);
             if (channels > 1)
                 multiply(ring.v[1].data() + ringIndex, w, work.im.data() + workIndex, hop);
@@ -273,17 +334,19 @@ namespace Lodestone
             packMono(source[0], size, re, im, re + size, im + size);
         fft.inverse(work);
 
-        // 4 from analysis and the inverse FFT, 1.5 from the Hann^2 overlap
-        constexpr float scale = 1.0f / 6.0f;
+        const int length = layout.latency();
+        const int skipped = size - length;             // only the newest part is output
+        const float scale = windows().synthesisScale;
+        const float* const synthesis = windows().synthesis.data();
         for (size_t c = 0; c < static_cast<size_t>(channels); ++c)
         {
             const float* const __restrict frame = c == 0 ? work.re.data() : work.im.data();
             float* const __restrict ring = outputRing.v[c].data();
-            for (int start = 0; start < size; start += hop)
+            for (int start = skipped; start < size; start += hop)
             {
-                const float* const __restrict x = frame + ((start + size / 2) & (size - 1));
-                const float* const __restrict w = window.data() + start;
-                float* const __restrict out = ring + ((position + start) & (size - 1));
+                const float* const __restrict x = frame + ((start + length / 2) & (size - 1));
+                const float* const __restrict w = synthesis + start;
+                float* const __restrict out = ring + ((position + start - skipped) & (size - 1));
                 if (start + hop < size)
                     addMultiplyScaled(x, w, scale, out, hop);
                 else

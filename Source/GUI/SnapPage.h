@@ -87,7 +87,7 @@ namespace Gui
 
     private:
         KeyTitle title;
-        SegmentedChoice mode;
+        SegmentedChoice mode, quality;
         LaneView lanes;
         PianoKeys keys;
         WideSlider amount;

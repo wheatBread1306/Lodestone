@@ -44,13 +44,14 @@ namespace Lodestone
         };
 
         void findRegions(Frame& frame) noexcept;
-        [[nodiscard]] bool chooseShifts(Frame& current, const Frame& previous, const Settings& settings) noexcept;
+        [[nodiscard]] bool chooseShifts(Frame& current, const Frame& previous, const Frame& earlier, const Settings& settings) noexcept;
         void render(const Frame& source, Spectrum& dest) const noexcept;
 
         FftLayout layout{};
-        bool hasPrevious = false;               // the other frame is the one just before
+        int baseline = 1;                       // hops between the two frames compared for frequency
+        int framesSeen = 0;                     // since reset, up to baseline
         size_t currentFrame = 0;
-        std::array<Frame, 2> frames;
+        std::array<Frame, 3> frames;
         BinArray power;
         std::array<std::uint8_t, static_cast<size_t>(padded(maxBins))> peakFlags{};
 

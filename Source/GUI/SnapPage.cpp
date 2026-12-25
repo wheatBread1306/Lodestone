@@ -281,11 +281,12 @@ namespace Gui
     }
 
     SnapPage::SnapPage(LodestoneAudioProcessor& p)
-        : title(p), mode(choice(p, Parameters::MODE_ID)), lanes(p), keys(p), amount(*p.apvts.getParameter(Parameters::AMOUNT_ID), "Amount")
+        : title(p), mode(choice(p, Parameters::MODE_ID)), quality(choice(p, Parameters::QUALITY_ID)), lanes(p), keys(p), amount(*p.apvts.getParameter(Parameters::AMOUNT_ID), "Amount")
     {
         setOpaque(true);
         addAndMakeVisible(title);
         addAndMakeVisible(mode);
+        addAndMakeVisible(quality);
         addAndMakeVisible(lanes);
         addAndMakeVisible(keys);
         addAndMakeVisible(amount);
@@ -315,6 +316,7 @@ namespace Gui
         place(lanes, graphArea);
         place(keys, {44.0f, 282.0f, 836.0f, 112.0f});
         place(mode, {44.0f, 414.0f, 116.0f, 26.0f});
+        place(quality, {184.0f, 414.0f, 116.0f, 26.0f});
         place(title, {44.0f, 446.0f, 270.0f, 44.0f});
         place(amount, {324.0f, 411.0f, 556.0f, 82.0f});
     }

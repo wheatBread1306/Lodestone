@@ -11,6 +11,7 @@
 // IDs are saved: do not change
 namespace Parameters
 {
+    inline constexpr auto QUALITY_ID = "quality";
     inline constexpr auto MODE_ID = "mode";
     inline constexpr auto ROOT_ID = "root";
     inline constexpr auto SCALE_ID = "scale";
@@ -153,6 +154,10 @@ namespace Parameters
         layout.add(std::make_unique<Choice>(pid(DELTA_ID), "Delta", juce::StringArray{"Off", "Gate", "Comp", "Sat"}, 0));
         layout.add(makeFloat({MIX_ID, "Mix", linearRange(0.0f, 100.0f), 100.0f, "%"}));
         layout.add(makeFloat({OUTPUT_ID, "Output", linearRange(-24.0f, 12.0f), 0.0f, "dB"}));
+
+        // Lodestone::Quality order. Changes the latency, so no automation.
+        layout.add(std::make_unique<Choice>(pid(QUALITY_ID), "Quality", juce::StringArray{"HQ", "Live"}, 0,
+                                            juce::AudioParameterChoiceAttributes().withAutomatable(false)));
         return layout;
     }
 }

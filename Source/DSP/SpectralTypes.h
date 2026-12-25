@@ -16,25 +16,34 @@ namespace Lodestone
     // Rounded up to a multiple of 8 to avoid scalar tails
     [[nodiscard]] constexpr int padded(const int n) noexcept { return (n + 7) & ~7; }
 
-    // FFT size per sample rate: keeps window length and bin width roughly constant
+    // Saved by index: append only
+    enum class Quality { hq, live };
+
+    /**
+     * FFT size per sample rate: keeps window length and bin width roughly constant.
+     * Output is overlap-added from the newest latency() samples of each frame:
+     * the whole frame for hq, 1/8 of it for live.
+     */
     struct FftLayout final
     {
         int order = minFftOrder;
         float binHz = 0.0f;
+        Quality quality = Quality::hq;
 
-        [[nodiscard]] static constexpr FftLayout forSampleRate(const double sampleRate) noexcept
+        [[nodiscard]] static constexpr FftLayout forSampleRate(const double sampleRate, const Quality quality) noexcept
         {
             const int order = sampleRate <= 50000.0 ? 12 : sampleRate <= 100000.0 ? 13 : 14;
-            return {order, static_cast<float>(sampleRate / static_cast<double>(1 << order))};
+            return {order, static_cast<float>(sampleRate / static_cast<double>(1 << order)), quality};
         }
 
         [[nodiscard]] constexpr int size() const noexcept { return 1 << order; }
-        [[nodiscard]] constexpr int hop() const noexcept { return size() / overlap; }
+        [[nodiscard]] constexpr int hop() const noexcept { return latency() / overlap; }
+        [[nodiscard]] constexpr int hopsPerFrame() const noexcept { return size() / hop(); }
         [[nodiscard]] constexpr int bins() const noexcept { return size() / 2 + 1; }
-        [[nodiscard]] constexpr int latency() const noexcept { return size(); }
+        [[nodiscard]] constexpr int latency() const noexcept { return quality == Quality::live ? size() / 8 : size(); }
         [[nodiscard]] constexpr float hopSeconds() const noexcept
         {
-            return 1.0f / (binHz * static_cast<float>(overlap));
+            return 1.0f / (binHz * static_cast<float>(hopsPerFrame()));
         }
     };
 
@@ -58,7 +67,7 @@ namespace Lodestone
     /**
      * One channel; the first FftLayout::bins() entries are valid.
      * Magnitude: a 0 dBFS sine peaks at |X| = 1.
-     * Phase: relative to the frame centre, so neighbouring bins can be interpolated.
+     * Phase: relative to the output's centre, latency() / 2 before the frame's end. Interpolating bins is most accurate there.
      */
     struct Spectrum final
     {

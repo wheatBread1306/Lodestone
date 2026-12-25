@@ -6,10 +6,12 @@
 #include "Parameters/PluginParameters.h"
 #include "Presets/PresetBank.h"
 
-class LodestoneAudioProcessor final : public juce::AudioProcessor
+class LodestoneAudioProcessor final : public juce::AudioProcessor,
+                                      private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     LodestoneAudioProcessor();
+    ~LodestoneAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -58,7 +60,7 @@ private:
     {
         explicit RawParameters(const juce::AudioProcessorValueTreeState& state);
 
-        const std::atomic<float> &mode, &root, &scale, &rangeLow, &rangeHigh, &amount, &gateOn, &gateThreshold,
+        const std::atomic<float> &quality, &mode, &root, &scale, &rangeLow, &rangeHigh, &amount, &gateOn, &gateThreshold,
                                  &compOn, &compSidechain, &compThreshold, &compRatio, &compAttack, &compRelease,
                                  &compMakeup, &satOn, &satDrive, &satShape, &satLevel, &delta, &mix, &output;
     };
@@ -67,6 +69,8 @@ private:
     void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void handleMidi(const juce::MidiMessage& message) noexcept;
     std::uint32_t publishContours();
+    void parameterChanged(const juce::String& parameterID, float newValue) override;
+    [[nodiscard]] Lodestone::FftLayout currentLayout() const noexcept;     // of getSampleRate() and Quality
 
     RawParameters raw{apvts};
     Lodestone::LodestoneEngine engine;

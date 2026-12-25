@@ -27,7 +27,7 @@ struct ApiSettings final
     float driveDb;
     int satShape;
     float satLevelDb, mix, outputDb;
-    int delta;
+    int delta, quality;
 };
 
 LODESTONE_API LodestoneEngine* ks_create(const double sampleRate, const int numChannels)
@@ -48,6 +48,7 @@ LODESTONE_API int ks_held_mask(const LodestoneEngine* e) { return e->heldMask();
 LODESTONE_API void ks_settings(LodestoneEngine* e, const ApiSettings* s)
 {
     e->setSettings({
+        .quality = static_cast<Quality>(s->quality),
         .mode = static_cast<TargetMode>(s->mode),
         .keyMask = NoteTarget::scaleMask(s->root, static_cast<Scale>(s->scale)),
         .amount = s->amount,

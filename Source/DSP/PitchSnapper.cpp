@@ -20,20 +20,22 @@ namespace Lodestone
                 power[k] = re[k] * re[k] + im[k] * im[k];
         }
 
-        // Greater than 2 bins on each side; leftmost wins ties
+        // Greater than reach bins on each side; leftmost wins ties
+        template <int reach>
         void flagPeaks(const float* const __restrict power, std::uint8_t* const __restrict flags,
                        const int bins) noexcept
         {
-            for (int k = 2; k < bins - 2; ++k)
+            for (int k = reach; k < bins - reach; ++k)
             {
-                const float before = std::max(power[k - 2], power[k - 1]);
-                const float after = std::max(power[k + 1], power[k + 2]);
+                const float before = std::max(power[k - reach], power[k - 1]);
+                const float after = std::max(power[k + 1], power[k + reach]);
                 flags[k] = static_cast<std::uint8_t>((power[k] > before) & (power[k] >= after));
             }
-            for (const int k : {0, 1, bins - 2, bins - 1})
+            for (int edge = 0; edge < 2 * reach; ++edge)
             {
+                const int k = edge < reach ? edge : bins - 2 * reach + edge;
                 bool peak = power[k] > 0.0f;
-                for (int other = std::max(k - 2, 0); other <= std::min(k + 2, bins - 1); ++other)
+                for (int other = std::max(k - reach, 0); other <= std::min(k + reach, bins - 1); ++other)
                     peak = peak && (other < k ? power[k] > power[other] : power[k] >= power[other]);
                 flags[k] = static_cast<std::uint8_t>(peak);
             }
@@ -52,17 +54,19 @@ namespace Lodestone
             return best;
         }
 
-        // Phase advance per hop; one bin = 1/overlap cycles
+        // One bin advances 1/stepsPerFrame cycles between the two frames. A frequency far from its peak is noise: use the peak.
         void computeFrequencies(const float* const __restrict cross, const float* const __restrict dot,
                                 const int* const __restrict peaks, float* const __restrict frequency,
-                                float* const __restrict note, const float binsToA4, const int num) noexcept
+                                float* const __restrict note, const float binsToA4, const int stepsPerFrame, const int num) noexcept
         {
-            constexpr auto hops = static_cast<float>(overlap);
+            const auto steps = static_cast<float>(stepsPerFrame);
+            const float perStep = 1.0f / steps;
             for (int r = 0; r < num; ++r)
             {
                 const float advance = ApproxMath::fast_atan2(cross[r], dot[r]) * 0.1591549431f;
-                const float expected = static_cast<float>(peaks[r] & (overlap - 1)) * (1.0f / hops);
-                const float f = static_cast<float>(peaks[r]) + hops * wrapCycles(advance - expected);
+                const float expected = static_cast<float>(peaks[r] & (stepsPerFrame - 1)) * perStep;
+                const float difference = steps * wrapCycles(advance - expected);
+                const float f = static_cast<float>(peaks[r]) + (difference * difference < 6.25f ? difference : 0.0f);
                 frequency[r] = f;
                 note[r] = 69.0f + 12.0f * ApproxMath::precise_log2(std::max(f * binsToA4, 1.0e-6f));
             }
@@ -118,6 +122,7 @@ namespace Lodestone
     void PitchSnapper::prepare(const FftLayout& newLayout) noexcept
     {
         layout = newLayout;
+        baseline = layout.quality == Quality::live ? 2 : 1;
         for (Frame& frame : frames)
         {
             frame.re.fill(0.0f);
@@ -127,27 +132,28 @@ namespace Lodestone
         reset();
     }
 
-    void PitchSnapper::reset() noexcept { hasPrevious = false; }
+    void PitchSnapper::reset() noexcept { framesSeen = 0; }
 
     void PitchSnapper::process(Spectrum& spectrum, const Settings& settings) noexcept
     {
         const int bins = layout.bins();
-        currentFrame ^= 1;
+        const auto before = [this](const int hops) { return (currentFrame + frames.size() - static_cast<size_t>(hops)) % frames.size(); };
+        currentFrame = (currentFrame + 1) % frames.size();
         Frame& current = frames[currentFrame];
         std::copy_n(spectrum.re.data(), bins, current.re.data() + guard);
         std::copy_n(spectrum.im.data(), bins, current.im.data() + guard);
 
         // Keep frames while idle; otherwise correction resumes one hop late
-        if (!hasPrevious || settings.mask == 0 || settings.amount == 0.0f)
+        if (framesSeen < baseline || settings.mask == 0 || settings.amount == 0.0f)
         {
             current.regions[0] = {.begin = 0, .end = bins};
             current.numRegions = 1;
-            hasPrevious = true;
+            framesSeen = std::min(framesSeen + 1, baseline);
             return;
         }
 
         findRegions(current);
-        if (chooseShifts(current, frames[currentFrame ^ 1], settings))
+        if (chooseShifts(current, frames[before(1)], frames[before(baseline)], settings))
             render(current, spectrum);
     }
 
@@ -155,7 +161,11 @@ namespace Lodestone
     {
         const int bins = layout.bins();
         computePower(frame.re.data() + guard, frame.im.data() + guard, power.data(), bins);
-        flagPeaks(power.data(), peakFlags.data(), bins);
+        // live: finer regions follow noise better (70 % on key instead of 61 %)
+        if (layout.quality == Quality::live)
+            flagPeaks<1>(power.data(), peakFlags.data(), bins);
+        else
+            flagPeaks<2>(power.data(), peakFlags.data(), bins);
 
         int count = 0;
         for (int base = 0; base < bins; base += 8)
@@ -180,12 +190,12 @@ namespace Lodestone
         frame.numRegions = count;
     }
 
-    bool PitchSnapper::chooseShifts(Frame& current, const Frame& previous, const Settings& settings) noexcept
+    bool PitchSnapper::chooseShifts(Frame& current, const Frame& previous, const Frame& earlier, const Settings& settings) noexcept
     {
         const float* const __restrict re = current.re.data() + guard;
         const float* const __restrict im = current.im.data() + guard;
-        const float* const __restrict oldRe = previous.re.data() + guard;
-        const float* const __restrict oldIm = previous.im.data() + guard;
+        const float* const __restrict oldRe = earlier.re.data() + guard;
+        const float* const __restrict oldIm = earlier.im.data() + guard;
         float* const __restrict cross = peakCross.data();
         float* const __restrict dot = peakDot.data();
         int* const __restrict peaks = peakBins.data();
@@ -202,7 +212,7 @@ namespace Lodestone
 
         float* const __restrict frequency = peakFrequency.data();
         float* const __restrict shift = peakShift.data();
-        computeFrequencies(cross, dot, peaks, frequency, shift, layout.binHz / 440.0f, num);
+        computeFrequencies(cross, dot, peaks, frequency, shift, layout.binHz / 440.0f, layout.hopsPerFrame() / baseline, num);
 
         const float lowest = std::max(settings.lowBin, 1.0e-3f);
         const float highest = settings.highBin;
@@ -216,6 +226,7 @@ namespace Lodestone
 
         // Regions are sorted and cover every bin, so the previous frame's can be walked in order
         bool anyShift = false;
+        const float cyclesPerBin = 1.0f / static_cast<float>(layout.hopsPerFrame());
         const Region* previousRegion = previous.regions.data();
         for (int r = 0; r < num; ++r)
         {
@@ -223,7 +234,7 @@ namespace Lodestone
             while (previousRegion->end <= region.peak)
                 ++previousRegion;
             const bool moves = shift[r] != 0.0f;
-            const float rotation = previousRegion->rotation + shift[r] * (1.0f / static_cast<float>(overlap));
+            const float rotation = previousRegion->rotation + shift[r] * cyclesPerBin;
             region.shift = shift[r];
             region.rotation = moves ? wrapCycles(rotation) : 0.0f;
             anyShift |= moves;

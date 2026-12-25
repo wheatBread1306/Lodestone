@@ -72,17 +72,22 @@ namespace Lodestone
 
     void LodestoneEngine::prepare(const double sampleRate, const int numChannels) noexcept
     {
-        layout = FftLayout::forSampleRate(sampleRate);
+        layout = FftLayout::forSampleRate(sampleRate, settings.quality);
         channels = static_cast<size_t>(std::clamp(numChannels, 1, maxChannels));
         stft.prepare(layout, static_cast<int>(channels));
+        applyLayout();
+        contourMap.prepare(layout);
+        reset();
+    }
+
+    void LodestoneEngine::applyLayout() noexcept
+    {
         for (size_t c = 0; c < channels; ++c)
         {
             snappers[c].prepare(layout);
             gates[c].prepare(layout);
             compressors[c].prepare(layout);
         }
-        contourMap.prepare(layout);
-        reset();
     }
 
     void LodestoneEngine::flush() noexcept
@@ -96,6 +101,7 @@ namespace Lodestone
         }
         snapGains = true;
         compWasOn = false;
+        samplesToDisplay = 0;
     }
 
     void LodestoneEngine::reset() noexcept
@@ -135,7 +141,7 @@ namespace Lodestone
         }
         else if (target.wet != gainGoal.wet || target.dry != gainGoal.dry)
         {
-            rampRemaining = layout.hop();
+            rampRemaining = rampLength();
         }
         gainGoal = target;
     }
@@ -156,6 +162,14 @@ namespace Lodestone
 
     void LodestoneEngine::process(const Block& block) noexcept
     {
+        if (settings.quality != layout.quality)
+        {
+            layout.quality = settings.quality;
+            stft.setQuality(layout.quality);
+            applyLayout();
+            flush();
+        }
+
         const bool sidechainConnected = block.sidechain[0] != nullptr;
         updateGainGoal();
 
@@ -188,7 +202,12 @@ namespace Lodestone
         const BinRange range = currentRange();
         stft.analyseMain(mainSpectra);
 
-        SpectrumFrame* const shown = spectrumFeed.isActive() ? &spectrumFeed.writeBuffer() : nullptr;
+        // The GUI gets the same frame rate for both qualities
+        samplesToDisplay -= layout.hop();
+        const bool display = samplesToDisplay <= 0;
+        if (display)
+            samplesToDisplay = layout.size() / overlap;
+        SpectrumFrame* const shown = display && spectrumFeed.isActive() ? &spectrumFeed.writeBuffer() : nullptr;
 
         const NoteMask held = heldHistory[0];
         heldHistory[0] = heldHistory[1];
