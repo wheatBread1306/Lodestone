@@ -217,10 +217,10 @@ namespace Gui
 
     juce::Font KeyTitle::titleFont() const
     {
-        const auto full = font(32.0f, scale, Weight::medium);
+        const auto full = font(titleHeight, scale, Weight::medium);
         const float room = static_cast<float>(getWidth()) - (midi ? 4.0f : 34.0f) * scale;      // room for the arrow
         const float width = juce::GlyphArrangement::getStringWidth(full, titleText());
-        return width > room ? font(32.0f * room / width, scale, Weight::medium) : full;
+        return width > room ? font(titleHeight * room / width, scale, Weight::medium) : full;
     }
 
     KeyTitle::Part KeyTitle::partAt(const float x) const
@@ -265,7 +265,7 @@ namespace Gui
         area.removeFromLeft(juce::GlyphArrangement::getStringWidth(big, " "));
         draw(scaleChoice.choices[scaleIndex], Part::scale);
         g.setColour(hovered == Part::scale ? Colours::accent : Colours::textDim);
-        fillArrow(g, juce::Rectangle<float>(10.0f * scale, 6.0f * scale).withCentre({area.getX() + 19.0f * scale, area.getCentreY() + 2.0f * scale}));
+        fillArrow(g, juce::Rectangle<float>(10.0f * scale, 6.0f * scale).withCentre({area.getX() + 16.0f * scale, area.getCentreY() + 1.5f * scale}));
     }
 
     void KeyTitle::mouseDown(const juce::MouseEvent& e)

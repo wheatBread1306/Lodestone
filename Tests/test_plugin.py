@@ -112,7 +112,7 @@ class Plugin:
 
 
 # Positions in the 900 x 560 editor
-TAB = {"Snap": (243, 25), "Tone": (306, 25)}
+TAB = {"Snap": (207, 32), "Tone": (270, 32)}
 HEADING = {"Gate": (66, 400), "Comp": (276, 400), "Sat": (650, 400)}
 KEY = [44 + 836 * (n + 0.5) / 12 for n in range(12)]
 
@@ -441,7 +441,7 @@ class EditorTest(unittest.TestCase):
             self.assertEqual(p.get("mode"), 1)
             p.click((KEY[0], 430))                                      # ignored in MIDI mode
             self.assertEqual(p.get("root"), 6)
-            p.drag((680, 25), (640, 25))
+            p.drag((680, 32), (640, 32))
             self.assertAlmostEqual(p.get("mix"), 80, delta=1)
 
 

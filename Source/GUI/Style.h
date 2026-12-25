@@ -55,6 +55,8 @@ namespace Gui
         juce::Typeface::Ptr regular, medium, semiBold, logo;
     };
 
+    inline constexpr float titleHeight = 24.0f;     // plugin name and Snap key title
+
     enum class Weight { regular, medium, semiBold };
 
     // height: em size
