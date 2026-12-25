@@ -5,13 +5,12 @@
 
 #include <algorithm>
 #include <array>
-#include <tuple>
 
 namespace Gpu
 {
     namespace
     {
-        enum Colour : size_t { background, gated, silhouette, band, bandEdge, zeroLine, line, heat, numColours = heat + 4 };
+        enum Colour : size_t { background, gated, silhouette, band, bandEdge, zeroLine, line, numColours };
 
         // Matches Params in the shader
         struct ParamsData final
@@ -27,7 +26,6 @@ namespace Gpu
         static_assert(sizeof(ParamsData) == (3 + numColours + 8 + 180) * 4 * sizeof(float), "keep in sync with Params");
         static_assert(Gui::ToneScale::outsideRangeGain == 0.45f, "keep in sync with tone.wgsl");
         static_assert(Gui::ToneScale::heatOffset == 1.3f && Gui::ToneScale::heatSlope == 1.6f, "keep in sync with tone.wgsl");
-        static_assert(std::tuple_size_v<decltype(Gui::Colours::heat)> == 4, "keep in sync with tone.wgsl");
     }
 
     void ToneRenderer::create(webgpu::Device& device, const WGPUTextureFormat format)
@@ -77,7 +75,7 @@ namespace Gpu
                 p.levels[curve][i] = (*sources[curve])[i] * height;
 
         p.useHeat = state.heat ? 1.0f : 0.0f;
-        const auto set = [&p](const size_t index, const juce::Colour c)
+        const auto set = [&p](const Colour index, const juce::Colour c)
         {
             p.colours[index] = {c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue(), 1.0f};
         };
@@ -88,8 +86,6 @@ namespace Gpu
         set(bandEdge, Colours::accent);
         set(zeroLine, Colours::zeroLine);
         set(line, Colours::text);
-        for (size_t i = 0; i < Colours::heat.size(); ++i)
-            set(heat + i, Colours::heat[i]);
         wgpuQueueWriteBuffer(device.getQueue(), params.get(), 0, &p, sizeof(p));
     }
 

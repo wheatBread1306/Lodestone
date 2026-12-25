@@ -42,13 +42,7 @@ namespace Gui
             const auto at = [&](const ToneState::Levels& v) { return (v[i] + (v[i + 1] - v[i]) * (n - static_cast<float>(i))) * fullHeight; };
             inputTop[x] = at(state.input);
             keptTop[x] = at(state.kept);
-            juce::Colour colour = Colours::silhouette;
-            if (state.heat)
-            {
-                const float t = ToneScale::heatOf(keptTop[x] / fullHeight) * 3.0f;
-                const auto k = std::min(static_cast<size_t>(t), size_t{2});
-                colour = Colours::heat[k].interpolatedWith(Colours::heat[k + 1], t - static_cast<float>(k));
-            }
+            const auto colour = Colours::silhouette.interpolatedWith(Colours::accent, state.heat ? ToneScale::heatOf(keptTop[x] / fullHeight) : 0.0f);
             keptRed[x] = colour.getFloatRed();
             keptGreen[x] = colour.getFloatGreen();
             keptBlue[x] = colour.getFloatBlue();

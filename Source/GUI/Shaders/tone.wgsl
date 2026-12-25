@@ -10,7 +10,7 @@ struct Params {
     lineCount : f32,            // points
     bandEdge : f32,
     useHeat : f32,
-    colours : array<vec4f, 11>,
+    colours : array<vec4f, 7>,
     points : array<vec4f, 8>,   // 16 points, two per element
     levels : array<vec4f, 180>,
 }
@@ -55,11 +55,7 @@ fn lineDistance(p : vec2f) -> f32 {
     return nearest;
 }
 
-fn heatColour(y : f32) -> vec3f {
-    let t = clamp(1.3 - 1.6 * y / params.size.y, 0.0, 1.0) * 3.0;
-    let i = min(i32(t), 2);
-    return mix(params.colours[7 + i].rgb, params.colours[8 + i].rgb, t - f32(i));
-}
+fn heatOf(y : f32) -> f32 { return clamp(1.3 - 1.6 * y / params.size.y, 0.0, 1.0); }
 
 fn below(p : vec2f, y : f32) -> f32 { return clamp(p.y - y + 0.5, 0.0, 1.0); }
 fn above(p : vec2f, y : f32) -> f32 { return clamp(y - p.y + 0.5, 0.0, 1.0); }
@@ -72,7 +68,7 @@ fn fs(@builtin(position) pos : vec4f) -> @location(0) vec4f {
     var c = params.colours[0].rgb;
     c = mix(c, params.colours[1].rgb, below(p, levelAt(0, p.x)));
     let kept = levelAt(1, p.x);
-    c = mix(c, mix(params.colours[2].rgb, heatColour(kept), params.useHeat), below(p, kept));
+    c = mix(c, mix(params.colours[2].rgb, params.colours[4].rgb, params.useHeat * heatOf(kept)), below(p, kept));
     c = mix(c, params.colours[4].rgb, above(p, band));
     c = mix(c, params.colours[3].rgb, above(p, band - params.bandEdge));
     c = mix(c, params.colours[5].rgb, clamp(params.zeroHalfWidth + 0.5 - abs(p.y - params.zeroY), 0.0, 1.0));
