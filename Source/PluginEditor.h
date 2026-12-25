@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GUI/Gpu/GpuEditorSurface.h"
+#include "GUI/PresetBar.h"
 #include "GUI/SnapPage.h"
 #include "GUI/TonePage.h"
 #include "PluginProcessor.h"
@@ -40,6 +41,7 @@ private:
 
     Gui::NameButton name;
     Gui::Tabs tabs;
+    Gui::PresetBar presetBar;
     Gui::InlineValue mix, output;
     Gui::SnapPage snapPage;
     Gui::TonePage tonePage;

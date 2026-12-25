@@ -170,6 +170,17 @@ LODESTONE_API int kp_choose_in_menu(const int steps)
     return 1;
 }
 
+LODESTONE_API int kp_snapshot_menu(const char* path, const float scale)
+{
+    auto* const menu = juce::Component::getCurrentlyModalComponent();
+    if (menu == nullptr)
+        return 0;
+    const juce::File file(juce::String::fromUTF8(path));
+    file.deleteFile();
+    juce::FileOutputStream stream(file);
+    return juce::PNGImageFormat().writeImageToStream(menu->createComponentSnapshot(menu->getLocalBounds(), true, scale), stream) ? 1 : 0;
+}
+
 LODESTONE_API int kp_editor_width(Host* h) { return editorOf(*h).getWidth(); }
 LODESTONE_API int kp_editor_height(Host* h) { return editorOf(*h).getHeight(); }
 
@@ -204,4 +215,16 @@ LODESTONE_API void kp_copy_state(Host* from, Host* to)
     juce::MemoryBlock state;
     from->processor.getStateInformation(state);
     to->processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+}
+
+LODESTONE_API void kp_preset_folder(Host* h, const char* path) { h->processor.presets().setFolder(juce::File(juce::String::fromUTF8(path))); }
+LODESTONE_API int kp_preset_save(Host* h, const char* path) { return h->processor.presets().save(juce::File(juce::String::fromUTF8(path))); }
+LODESTONE_API int kp_preset_load(Host* h, const char* path) { return h->processor.presets().load(juce::File(juce::String::fromUTF8(path))); }
+LODESTONE_API void kp_preset_init(Host* h) { h->processor.presets().loadInit(); }
+
+// " *" is appended if modified
+LODESTONE_API void kp_preset_name(Host* h, char* dest, const int size)
+{
+    const auto& bank = h->processor.presets();
+    (bank.getName() + (bank.isModified() ? " *" : "")).copyToUTF8(dest, static_cast<size_t>(size));
 }

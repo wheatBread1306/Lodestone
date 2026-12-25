@@ -27,13 +27,9 @@ namespace Gui
         }
     }
 
-    void showChoices(juce::Component& target, const juce::StringArray& choices, const int selected, const float scale,
-                     std::function<void(int)> chosen)
+    void showMenu(juce::Component& target, juce::PopupMenu menu, const float scale, std::function<void(int)> chosen)
     {
-        juce::PopupMenu menu;
         menu.setLookAndFeel(&target.getLookAndFeel());
-        for (int i = 0; i < choices.size(); ++i)
-            menu.addItem(i + 1, choices[i], true, i == selected);
         const auto options = juce::PopupMenu::Options{}
                              .withTargetComponent(&target)
                              .withMinimumWidth(scaled(150.0f, scale))
@@ -41,8 +37,17 @@ namespace Gui
         menu.showMenuAsync(options, [safe = juce::Component::SafePointer<juce::Component>(&target), chosen = std::move(chosen)](const int result)
         {
             if (safe != nullptr && result > 0)
-                chosen(result - 1);
+                chosen(result);
         });
+    }
+
+    void showChoices(juce::Component& target, const juce::StringArray& choices, const int selected, const float scale,
+                     std::function<void(int)> chosen)
+    {
+        juce::PopupMenu menu;
+        for (int i = 0; i < choices.size(); ++i)
+            menu.addItem(i + 1, choices[i], true, i == selected);
+        showMenu(target, std::move(menu), scale, [chosen = std::move(chosen)](const int id) { chosen(id - 1); });
     }
 
     ValueControl::ValueControl(juce::RangedAudioParameter& p)

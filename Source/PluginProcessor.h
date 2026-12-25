@@ -4,6 +4,7 @@
 
 #include "DSP/LodestoneEngine.h"
 #include "Parameters/PluginParameters.h"
+#include "Presets/PresetBank.h"
 
 class LodestoneAudioProcessor final : public juce::AudioProcessor
 {
@@ -42,7 +43,10 @@ public:
     // Saved with the state. Not for the audio thread.
     [[nodiscard]] Lodestone::Contours getContours() const;
     std::uint32_t setContour(Lodestone::Stage stage, const Lodestone::Contour& contour);    // returns the new version
+    void setContours(const Lodestone::Contours& newContours);
     [[nodiscard]] std::uint32_t contourVersion() const noexcept { return version.load(std::memory_order_acquire); }
+
+    [[nodiscard]] PresetBank& presets() noexcept { return presetBank; }
 
     juce::AudioProcessorValueTreeState apvts{*this, nullptr, "Lodestone", Parameters::createParameterLayout()};
 
@@ -71,6 +75,8 @@ private:
     juce::CriticalSection contourLock;
     Lodestone::Contours contours{};
     std::atomic<std::uint32_t> version{0};
+
+    PresetBank presetBank{*this};               // uses apvts and contours: keep last
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LodestoneAudioProcessor)
 };

@@ -33,7 +33,9 @@ set(LODESTONE_DSP_SOURCES
 set(LODESTONE_PLUGIN_SOURCES
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
+        Source/Presets/PresetBank.cpp
         Source/GUI/PeakTracker.cpp
+        Source/GUI/PresetBar.cpp
         Source/GUI/Shapes.cpp
         Source/GUI/SnapPage.cpp
         Source/GUI/ToneLevels.cpp

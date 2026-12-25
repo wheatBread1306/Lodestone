@@ -1,57 +1,9 @@
 #include "PluginProcessor.h"
+#include "Parameters/ContourText.h"
 #include "PluginEditor.h"
 #include "Util/FiniteCheck.h"
 
 #include <algorithm>
-
-namespace
-{
-    // Lodestone::Stage order
-    constexpr std::array<const char*, static_cast<size_t>(Lodestone::numStages)> contourProperties{
-        "gateContour", "compContour", "satContour"
-    };
-
-    // "position:dB;position:dB;..."
-    [[nodiscard]] juce::String toText(const Lodestone::Contour& contour)
-    {
-        juce::StringArray items;
-        for (int i = 0; i < contour.count; ++i)
-        {
-            const auto& p = contour.points[static_cast<size_t>(i)];
-            items.add(juce::String(p.position, 6) + ":" + juce::String(p.decibels, 3));
-        }
-        return items.joinIntoString(";");
-    }
-
-    // Clamps bad values. Flat if there are fewer than two points.
-    [[nodiscard]] Lodestone::Contour fromText(const juce::String& text, const Lodestone::Stage stage)
-    {
-        using Lodestone::Contour;
-        const auto read = [](const juce::String& s, const float low, const float high)
-        {
-            return std::clamp(Parameters::parseFloat(s), low, high);
-        };
-        const auto items = juce::StringArray::fromTokens(text, ";", {});
-        if (items.size() < 2)
-            return {};
-
-        Contour contour;
-        contour.count = std::min(items.size(), Contour::maxPoints);
-        const float limit = Lodestone::contourLimit(stage);
-        float previous = 0.0f;
-        for (int i = 0; i < contour.count; ++i)
-        {
-            const float position = i == contour.count - 1
-                                       ? 1.0f
-                                       : read(items[i].upToFirstOccurrenceOf(":", false, false), previous, 1.0f);
-            previous = i == 0 ? 0.0f : std::max(position, previous);
-            contour.points[static_cast<size_t>(i)] = {
-                previous, read(items[i].fromFirstOccurrenceOf(":", false, false), -limit, limit)
-            };
-        }
-        return contour;
-    }
-}
 
 LodestoneAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorValueTreeState& s)
     : mode(*s.getRawParameterValue(Parameters::MODE_ID)),
@@ -249,7 +201,8 @@ void LodestoneAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     auto state = apvts.copyState();
     const auto current = getContours();
     for (size_t i = 0; i < current.size(); ++i)
-        state.setProperty(contourProperties[i], toText(current[i]), nullptr);
+        state.setProperty(ContourText::properties[i], ContourText::print(current[i]), nullptr);
+    presetBank.writeTo(state);
     if (const auto xml = state.createXml())
         copyXmlToBinary(*xml, destData);
 }
@@ -261,10 +214,11 @@ void LodestoneAudioProcessor::setStateInformation(const void* data, const int si
         return;
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
 
-    const juce::ScopedLock lock(contourLock);
-    for (size_t i = 0; i < contours.size(); ++i)
-        contours[i] = fromText(xml->getStringAttribute(contourProperties[i]), static_cast<Lodestone::Stage>(i));
-    publishContours();
+    Lodestone::Contours restored;
+    for (size_t i = 0; i < restored.size(); ++i)
+        restored[i] = ContourText::parse(xml->getStringAttribute(ContourText::properties[i]), static_cast<Lodestone::Stage>(i));
+    setContours(restored);
+    presetBank.restoredFrom(*xml);
 }
 
 Lodestone::Contours LodestoneAudioProcessor::getContours() const
@@ -278,6 +232,13 @@ std::uint32_t LodestoneAudioProcessor::setContour(const Lodestone::Stage stage, 
     const juce::ScopedLock lock(contourLock);
     contours[static_cast<size_t>(stage)] = contour;
     return publishContours();
+}
+
+void LodestoneAudioProcessor::setContours(const Lodestone::Contours& newContours)
+{
+    const juce::ScopedLock lock(contourLock);
+    contours = newContours;
+    publishContours();
 }
 
 // Requires contourLock

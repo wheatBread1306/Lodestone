@@ -1,0 +1,180 @@
+#include "PresetBar.h"
+
+namespace Gui
+{
+    namespace
+    {
+        void tell(const juce::String& message)
+        {
+            juce::NativeMessageBox::showAsync(juce::MessageBoxOptions()
+                                              .withIconType(juce::MessageBoxIconType::WarningIcon)
+                                              .withTitle("Lodestone")
+                                              .withMessage(message)
+                                              .withButton("OK"), nullptr);
+        }
+
+        // Item id = index in files + 1
+        void addPresets(juce::PopupMenu& menu, const juce::File& directory, const juce::File& current,
+                        std::vector<juce::File>& files, const int depth)
+        {
+            if (depth < 8)
+                for (const auto& sub : PresetBank::subfoldersOf(directory))
+                {
+                    juce::PopupMenu child;
+                    addPresets(child, sub, current, files, depth + 1);
+                    if (child.getNumItems() > 0)
+                        menu.addSubMenu(sub.getFileName(), std::move(child), true, nullptr, current.isAChildOf(sub));
+                }
+            for (const auto& file : PresetBank::presetsIn(directory))
+            {
+                files.push_back(file);
+                menu.addItem(static_cast<int>(files.size()), file.getFileNameWithoutExtension(), true, file == current);
+            }
+        }
+    }
+
+    PresetBar::PresetBar(PresetBank& b) : bank(b)
+    {
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+        refresh();
+        startTimerHz(8);
+    }
+
+    void PresetBar::refreshText()
+    {
+        const auto now = bank.getName() + (bank.isModified() ? " *" : "");
+        if (std::exchange(text, now) != now)
+            repaint();
+    }
+
+    void PresetBar::refresh()
+    {
+        refreshText();
+        const bool now = !bank.allPresets().empty();
+        if (std::exchange(canStep, now) != now)
+            repaint();
+    }
+
+    PresetBar::Part PresetBar::partAt(const int x) const
+    {
+        return x < getHeight() ? Part::previous : x >= getWidth() - getHeight() ? Part::next : Part::name;
+    }
+
+    void PresetBar::setHovered(const Part part)
+    {
+        if (std::exchange(hovered, part) != part)
+            repaint();
+    }
+
+    void PresetBar::paint(juce::Graphics& g)
+    {
+        g.fillAll(background);
+        const auto area = getLocalBounds().withTrimmedBottom(scaled(3.0f, scale));
+        const float inset = static_cast<float>(getHeight()) * 0.5f, middle = static_cast<float>(area.getCentreY());
+        const float half = 4.5f * scale, reach = 3.5f * scale;
+        const auto arrow = [&](const float centre, const bool right, const Part part)
+        {
+            const auto colour = !canStep ? Colours::track : hovered == part ? Colours::accent : Colours::textDim;
+            fillTaper(g, {.left = centre - reach, .right = centre + reach, .centreY = middle,
+                          .leftHalf = right ? half : 0.0f, .rightHalf = right ? 0.0f : half}, colour);
+        };
+        arrow(inset, false, Part::previous);
+        arrow(static_cast<float>(getWidth()) - inset, true, Part::next);
+
+        g.setFont(font(16.0f, scale));
+        g.setColour(hovered == Part::name ? Colours::accent : Colours::text);
+        g.drawText(text, area.reduced(getHeight(), 0), juce::Justification::centred, true);
+    }
+
+    void PresetBar::mouseDown(const juce::MouseEvent& e)
+    {
+        if (!e.mods.isLeftButtonDown())
+            return;
+        const auto part = partAt(e.x);
+        if (part == Part::name)
+            showPresetMenu();
+        else
+            bank.step(part == Part::next ? 1 : -1);
+        refresh();
+    }
+
+    void PresetBar::showPresetMenu()
+    {
+        juce::PopupMenu menu;
+        std::vector<juce::File> files;
+        addPresets(menu, bank.getFolder(), bank.getCurrent(), files, 0);
+        const int first = static_cast<int>(files.size()) + 1;
+        if (!files.empty())
+            menu.addSeparator();
+        menu.addItem(first, "Save");
+        menu.addItem(first + 1, "Save As...");
+        menu.addItem(first + 2, "Show Folder");
+        menu.addItem(first + 3, "Init");
+        showMenu(*this, std::move(menu), scale, [this, files, first](const int id)
+        {
+            if (id < first)
+            {
+                if (const auto& file = files[static_cast<size_t>(id - 1)]; !bank.load(file))
+                    tell("Could not read \"" + file.getFileName() + "\". The sound was not changed.");
+            }
+            else if (id == first)
+                save();
+            else if (id == first + 1)
+                saveAs();
+            else if (id == first + 2)
+            {
+                const auto folder = bank.getFolder();
+                if (!folder.createDirectory().wasOk() || !folder.startAsProcess())
+                    tell("Could not open the preset folder.");
+            }
+            else
+                bank.loadInit();
+            refresh();
+        });
+    }
+
+    void PresetBar::save()
+    {
+        if (const auto file = bank.getCurrent(); file == juce::File{})
+            saveAs();
+        else
+            write(file);
+    }
+
+    void PresetBar::saveAs()
+    {
+        const auto current = bank.getCurrent();
+        const auto folder = bank.getFolder();
+        if (current == juce::File{} && !folder.createDirectory().wasOk())
+        {
+            tell("Could not create the preset folder.");
+            return;
+        }
+        chooser = std::make_unique<juce::FileChooser>("Save Preset", current == juce::File{} ? folder : current,
+                                                      juce::String("*") + PresetBank::extension);
+        chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                             | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& c)
+        {
+            auto file = c.getResult();
+            if (file == juce::File{})
+                return;
+            if (!file.hasFileExtension(PresetBank::extension))
+            {
+                file = file.getSiblingFile(file.getFileName() + PresetBank::extension);
+                if (file.exists())      // the overwrite prompt was not shown for this name
+                {
+                    tell("\"" + file.getFileName() + "\" already exists. Nothing was saved.");
+                    return;
+                }
+            }
+            write(file);
+        });
+    }
+
+    void PresetBar::write(const juce::File& file)
+    {
+        if (!bank.save(file))
+            tell("Could not save \"" + file.getFileName() + "\".");
+        refresh();
+    }
+}

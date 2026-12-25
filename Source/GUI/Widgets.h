@@ -31,6 +31,9 @@ namespace Gui
         juce::Colour background = Colours::background;
     };
 
+    // Calls chosen with the item id
+    void showMenu(juce::Component& target, juce::PopupMenu menu, float scale, std::function<void(int)> chosen);
+
     // Calls chosen with the index
     void showChoices(juce::Component& target, const juce::StringArray& choices, int selected, float scale,
                      std::function<void(int)> chosen);

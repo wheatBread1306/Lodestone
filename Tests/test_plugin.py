@@ -1,7 +1,9 @@
 """Processor and editor tests. Run python Tests/build.py first."""
 import ctypes as ct
 import os
+import pathlib
 import sys
+import tempfile
 import time
 import unittest
 
@@ -35,10 +37,16 @@ def _load():
             ("kp_type", None, [host, ct.c_char_p]),
             ("kp_close_menus", ct.c_int, []),
             ("kp_choose_in_menu", ct.c_int, [ct.c_int]),
+            ("kp_snapshot_menu", ct.c_int, [ct.c_char_p, ct.c_float]),
             ("kp_editor_width", ct.c_int, [host]),
             ("kp_editor_height", ct.c_int, [host]),
             ("kp_snapshot", None, [host, ct.c_char_p, ct.c_float]),
-            ("kp_copy_state", None, [host, host])):
+            ("kp_copy_state", None, [host, host]),
+            ("kp_preset_folder", None, [host, ct.c_char_p]),
+            ("kp_preset_save", ct.c_int, [host, ct.c_char_p]),
+            ("kp_preset_load", ct.c_int, [host, ct.c_char_p]),
+            ("kp_preset_init", None, [host]),
+            ("kp_preset_name", None, [host, ct.c_char_p, ct.c_int])):
         function = getattr(api, name)
         function.restype, function.argtypes = result, arguments
     return api
@@ -94,6 +102,11 @@ class Plugin:
 
     def snapshot(self, path, scale=1.0):
         self.api.kp_snapshot(self.handle, str(path).encode(), scale)
+
+    def preset_name(self):
+        out = ct.create_string_buffer(256)
+        self.api.kp_preset_name(self.handle, out, 256)
+        return out.value.decode()
 
     def set_contour(self, stage, points):
         points = np.array(points, np.float32)
@@ -474,6 +487,148 @@ class EditorTest(unittest.TestCase):
             self.assertEqual(p.get("root"), 6)
             p.drag((680, 32), (640, 32))
             self.assertAlmostEqual(p.get("mix"), 80, delta=1)
+
+
+SONG = dict(mode=1, root=5, scale=3)
+SOUND = dict(rangeLow=100, rangeHigh=5000, amount=42.5, gateOn=0, gateThreshold=-60, compOn=1, compSidechain=1, compThreshold=-33.3,
+             compRatio=7.5, compAttack=5, compRelease=321, compMakeup=3, satOn=1, satDrive=12, satShape=3, satLevel=-6, delta=2,
+             mix=55.5, output=-4.5)
+LINES = [[(0, 3), (0.5, -20), (1, 5)], [(0, -48), (1, 48)], [(0, 0), (0.25, 24), (0.75, -24), (1, 1.5)]]
+
+
+class PresetTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = pathlib.Path(temporary.name).resolve() / "Présets"
+
+    def plugin(self, **values):
+        p = Plugin(**values)
+        self.addCleanup(p.__exit__)
+        p.api.kp_preset_folder(p.handle, str(self.folder).encode())
+        return p
+
+    def save(self, p, name):
+        return p.api.kp_preset_save(p.handle, str(self.folder / name).encode())
+
+    def load(self, p, name):
+        return p.api.kp_preset_load(p.handle, str(self.folder / name).encode())
+
+    def filled(self):
+        p = self.plugin(**SONG, **SOUND)
+        for stage, line in enumerate(LINES):
+            p.set_contour(stage, line)
+        return p
+
+    def assertSound(self, p, sound, lines):
+        for name, value in sound.items():
+            self.assertAlmostEqual(p.get(name), value, delta=1e-3 * max(1, abs(value)), msg=name)
+        for stage, line in enumerate(lines):
+            np.testing.assert_allclose(p.contour(stage), line, atol=1e-3)
+
+    def test_round_trip_leaves_the_song_settings(self):
+        p, q = self.filled(), self.plugin(mode=0, root=2, scale=1)
+        self.assertEqual(self.save(p, "Bass/Größe 1.5.lodestone"), 1)
+        self.assertEqual(p.preset_name(), "Größe 1.5")
+        self.assertEqual(self.load(q, "Bass/Größe 1.5.lodestone"), 1)
+        self.assertEqual(q.preset_name(), "Größe 1.5")
+        self.assertSound(q, SOUND, LINES)
+        self.assertSound(q, dict(mode=0, root=2, scale=1), [])
+
+    def test_modified_mark(self):
+        p = self.filled()
+        self.assertEqual(p.preset_name(), "Init *")
+        self.save(p, "A.lodestone")
+        self.assertEqual(p.preset_name(), "A")
+        p.set(root=7)                                                   # not part of presets
+        self.assertEqual(p.preset_name(), "A")
+        p.set(mix=20)
+        self.assertEqual(p.preset_name(), "A *")
+        p.set(mix=SOUND["mix"])
+        self.assertEqual(p.preset_name(), "A")
+        p.set_contour(0, [(0, 0), (1, 0)])
+        self.assertEqual(p.preset_name(), "A *")
+
+    def test_init(self):
+        p, fresh = self.filled(), self.plugin()
+        p.api.kp_preset_init(p.handle)
+        self.assertEqual(p.preset_name(), "Init")
+        self.assertSound(p, {name: fresh.get(name) for name in SOUND}, [[(0, 0), (1, 0)]] * 3)
+        self.assertSound(p, SONG, [])
+
+    def test_broken_files_change_nothing(self):
+        p = self.filled()
+        self.save(p, "A.lodestone")
+        good = (self.folder / "A.lodestone").read_text(encoding="utf-8")
+        for text in ("", "text", "<Other/>", good[:len(good) // 2], good.replace('value="55.5', 'value="nan')):
+            (self.folder / "B.lodestone").write_text(text, encoding="utf-8")
+            if "nan" not in text:
+                self.assertEqual(self.load(p, "B.lodestone"), 0, text[:20])
+                self.assertEqual(p.preset_name(), "A")
+            else:
+                self.load(p, "B.lodestone")
+                self.assertTrue(0 <= p.get("mix") <= 100)
+                self.load(p, "A.lodestone")
+        self.assertEqual(self.load(p, "missing.lodestone"), 0)
+        self.assertSound(p, SOUND, LINES)
+
+    def test_missing_items_get_defaults_and_values_are_limited(self):
+        p = self.filled()
+        self.folder.mkdir()
+        (self.folder / "A.lodestone").write_text('<LodestonePreset><PARAM id="mix" value="999"/><PARAM id="root" value="1"/></LodestonePreset>')
+        self.assertEqual(self.load(p, "A.lodestone"), 1)
+        self.assertEqual((p.get("mix"), p.get("amount"), p.get("root")), (100, self.plugin().get("amount"), 5))
+
+    def test_failed_save(self):
+        p = self.filled()
+        self.folder.write_text("not a folder")
+        self.assertEqual(self.save(p, "A.lodestone"), 0)
+        self.assertEqual(p.preset_name(), "Init *")
+
+    def test_project_remembers_the_preset(self):
+        p = self.filled()
+        self.save(p, "Bass/A.lodestone")
+        for change, name in ((SOUND["mix"], "A"), (20, "A *")):
+            p.set(mix=change)
+            q = self.plugin()
+            (self.folder / "Bass/A.lodestone").unlink(missing_ok=True)  # name and sound survive a missing file
+            p.api.kp_copy_state(p.handle, q.handle)
+            self.assertEqual(q.preset_name(), name)
+            self.assertSound(q, {**SONG, **SOUND, "mix": change}, LINES)
+
+    def test_arrows_follow_the_menu_order(self):
+        p = self.plugin()
+        for i, name in enumerate(("B 10", "B 2", "Sub/Z", "Sub/Broken")):
+            p.set(mix=i)
+            self.save(p, name + ".lodestone")
+        (self.folder / "Sub/Broken.lodestone").write_text("x")
+        p.api.kp_preset_init(p.handle)
+        for at, names in ((561, ("Z", "B 2", "B 10", "Z")), (351, ("B 10", "B 2", "Z", "B 10"))):
+            for name in names:
+                p.click((at, 32))
+                self.assertEqual(p.preset_name(), name)
+            p.api.kp_preset_init(p.handle)
+
+    @unittest.skipUnless(sys.platform == "win32", "pumps Windows messages")
+    def test_menu(self):
+        p = self.plugin()
+        for i, name in enumerate(("A", "B")):
+            p.set(mix=10 * (i + 1))
+            self.save(p, name + ".lodestone")
+        p.api.kp_preset_init(p.handle)
+
+        def choose(steps):
+            p.click((456, 32))
+            self.assertEqual(p.api.kp_choose_in_menu(steps), 1)
+            pump()
+
+        choose(1)
+        self.assertEqual((p.preset_name(), round(p.get("mix"))), ("A", 10))
+        p.set(mix=70)
+        p.click((456, 32))
+        p.api.kp_close_menus()
+        pump()
+        self.assertEqual(p.preset_name(), "A *")
 
 
 if __name__ == "__main__":

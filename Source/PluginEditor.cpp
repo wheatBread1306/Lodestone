@@ -19,11 +19,17 @@ void LodestoneAudioProcessorEditor::Look::drawCornerResizer(juce::Graphics& g, c
         g.fillRect(w - i * step, h - (4 - i) * step, std::max(1, step / 2), (4 - i) * step - step / 2);
 }
 
-void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool, bool,
-                                                          const bool isHighlighted, const bool isTicked, bool,
+void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, const bool isSeparator, bool,
+                                                          const bool isHighlighted, const bool isTicked, const bool hasSubMenu,
                                                           const juce::String& text, const juce::String&,
                                                           const juce::Drawable*, const juce::Colour*)
 {
+    if (isSeparator)
+    {
+        g.setColour(Gui::Colours::zeroLine);
+        g.fillRect(area.withSizeKeepingCentre(area.getWidth(), 1));
+        return;
+    }
     if (isHighlighted)
     {
         g.setColour(findColour(juce::PopupMenu::highlightedBackgroundColourId));
@@ -37,6 +43,14 @@ void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, c
     if (isTicked)
         g.fillRect(mark.withSizeKeepingCentre(size, size));
     g.setFont(Gui::font(static_cast<float>(area.getHeight()) * 0.55f, 1.0f));
+    if (hasSubMenu)
+    {
+        const auto end = r.removeFromRight(area.getHeight()).toFloat();
+        const float half = end.getHeight() * 0.16f;
+        Gui::fillTaper(g, {.left = end.getCentreX() - half * 0.8f, .right = end.getCentreX() + half * 0.8f,
+                           .centreY = end.getCentreY(), .leftHalf = half, .rightHalf = 0.0f},
+                       findColour(isHighlighted ? juce::PopupMenu::highlightedTextColourId : juce::PopupMenu::textColourId));
+    }
     g.drawText(text, r, juce::Justification::centredLeft, false);
 }
 
@@ -57,6 +71,7 @@ void LodestoneAudioProcessorEditor::Look::drawPopupMenuUpDownArrow(juce::Graphic
 LodestoneAudioProcessorEditor::LodestoneAudioProcessorEditor(LodestoneAudioProcessor& p)
     : AudioProcessorEditor(p),
       plugin(p),
+      presetBar(p.presets()),
       mix(*p.apvts.getParameter(Parameters::MIX_ID), "Mix"),
       output(*p.apvts.getParameter(Parameters::OUTPUT_ID), "Output"),
       snapPage(p),
@@ -66,6 +81,7 @@ LodestoneAudioProcessorEditor::LodestoneAudioProcessorEditor(LodestoneAudioProce
     setOpaque(true);
     addAndMakeVisible(name);
     addAndMakeVisible(tabs);
+    addAndMakeVisible(presetBar);
     addAndMakeVisible(mix);
     addAndMakeVisible(output);
     addAndMakeVisible(snapPage);
@@ -143,6 +159,7 @@ void LodestoneAudioProcessorEditor::resized()
     // Header row centred between the top and the graph (y = 32)
     place(name, {6.0f, 13.0f, 154.0f, 38.0f});
     place(tabs, {190.0f, 19.0f, 124.0f, 30.0f});
+    place(presetBar, {336.0f, 19.0f, 240.0f, 30.0f});
     place(mix, {620.0f, 19.0f, 116.0f, 30.0f});
     place(output, {764.0f, 19.0f, 116.0f, 30.0f});
     const auto page = getLocalBounds().withTop(Gui::scaled(52.0f, scale));
