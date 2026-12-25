@@ -7,7 +7,7 @@ the MIDI notes you hold. The notes of a chord can move by different amounts.
 A gate, a compressor and a saturator run in the same FFT and act on each
 frequency bin separately.
 
-![Snap page](docs/snap.png)
+<img src="docs/snap.png" alt="Snap page" width="75%">
 
 It builds as a VST3 plug-in and a standalone application.
 
@@ -47,7 +47,7 @@ and the blue dot is where it ends up.
 
 ## Tone
 
-![Tone page](docs/tone.png)
+<img src="docs/tone.png" alt="Tone page" width="75%">
 
 The handles below the graph set the frequency range, 20 Hz to 20 kHz by default.
 Snap and all three stages leave everything outside it untouched.
