@@ -120,6 +120,7 @@ juce_add_plugin(Lodestone
         PLUGIN_NAME "Lodestone"
         PRODUCT_NAME "Lodestone"
         COMPANY_NAME "WheatBreadPlugins"
+        ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Source/GUI/Logo/lodestone.svg"
         PLUGIN_MANUFACTURER_CODE Whbr
         PLUGIN_CODE Lods
         IS_SYNTH FALSE
