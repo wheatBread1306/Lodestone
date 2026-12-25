@@ -160,4 +160,16 @@ namespace Gui
         static constexpr std::array names{"Snap", "Tone"};
         int selected = 0;
     };
+
+    class NameButton final : public Widget
+    {
+    public:
+        NameButton() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+
+        std::function<void()> onClick;
+        void paint(juce::Graphics& g) override;
+        void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+        void mouseExit(const juce::MouseEvent&) override { repaint(); }
+        void mouseDown(const juce::MouseEvent& e) override;
+    };
 }

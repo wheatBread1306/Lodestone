@@ -1,6 +1,8 @@
 """Processor and editor tests. Run python Tests/build.py first."""
 import ctypes as ct
 import os
+import sys
+import time
 import unittest
 
 import numpy as np
@@ -32,6 +34,9 @@ def _load():
             ("kp_mouse", None, [host, *[ct.c_float] * 4, ct.c_int, ct.c_int]),
             ("kp_type", None, [host, ct.c_char_p]),
             ("kp_close_menus", ct.c_int, []),
+            ("kp_choose_in_menu", ct.c_int, [ct.c_int]),
+            ("kp_editor_width", ct.c_int, [host]),
+            ("kp_editor_height", ct.c_int, [host]),
             ("kp_snapshot", None, [host, ct.c_char_p, ct.c_float]),
             ("kp_copy_state", None, [host, host])):
         function = getattr(api, name)
@@ -129,6 +134,15 @@ def note_on(note):
 
 def note_off(note):
     return bytes((0x80, note, 0))
+
+
+def pump():
+    """Dispatches pending window messages."""
+    message = ct.create_string_buffer(64)
+    for _ in range(20):
+        while ct.windll.user32.PeekMessageW(message, None, 0, 0, 1):
+            ct.windll.user32.DispatchMessageW(message)
+        time.sleep(0.005)
 
 
 class PluginTest(unittest.TestCase):
@@ -420,6 +434,23 @@ class EditorTest(unittest.TestCase):
         self.assertAlmostEqual(p.get("rangeHigh") / 5000, 1, delta=0.02)
         p.double_click(graph(200, 0)[:1] + (340,))
         self.assertAlmostEqual(p.get("rangeLow"), 20, delta=0.01)
+
+    @unittest.skipUnless(sys.platform == "win32", "pumps Windows messages")
+    def test_logo_and_name_change_the_size(self):
+        with Plugin() as p:
+            size = lambda: (p.api.kp_editor_width(p.handle), p.api.kp_editor_height(p.handle))
+            for beside in ((175, 32), (3, 32)):
+                p.click(beside)
+                self.assertEqual(p.api.kp_close_menus(), 0)
+            self.assertEqual(size(), (900, 560))
+            p.click((21, 32))                                           # logo
+            self.assertEqual(p.api.kp_choose_in_menu(1), 1)
+            pump()
+            self.assertEqual(size(), (675, 420))
+            p.click((75, 24))                                           # name
+            self.assertEqual(p.api.kp_choose_in_menu(2), 1)
+            pump()
+            self.assertEqual(size(), (900, 560))
 
     def test_snap_page(self):
         with Plugin() as p:

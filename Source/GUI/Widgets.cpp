@@ -342,4 +342,19 @@ namespace Gui
         if (onSelect)
             onSelect(index);
     }
+
+    void NameButton::paint(juce::Graphics& g)
+    {
+        g.fillAll(background);
+        drawLogo(g, scaled({3.5f, 7.0f, 24.0f, 24.0f}, scale).toFloat());
+        g.setColour(isMouseOver() ? Colours::accent : Colours::text);
+        g.setFont(font(titleHeight, scale, Weight::medium));
+        g.drawText("Lodestone", getLocalBounds().withTrimmedLeft(scaled(37.5f, scale)), juce::Justification::centredLeft, false);
+    }
+
+    void NameButton::mouseDown(const juce::MouseEvent& e)
+    {
+        if (e.mods.isLeftButtonDown() && onClick)
+            onClick();
+    }
 }

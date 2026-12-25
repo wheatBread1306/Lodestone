@@ -31,12 +31,14 @@ private:
 
     void timerCallback() override { updateActive(); }      // visibilityChanged misses minimizing
     void updateActive();
+    void showSizes();
 
     const juce::SharedResourcePointer<Gui::Typefaces> typefaces;
     LodestoneAudioProcessor& plugin;
     Look look;
     float scale = 1.0f;
 
+    Gui::NameButton name;
     Gui::Tabs tabs;
     Gui::InlineValue mix, output;
     Gui::SnapPage snapPage;

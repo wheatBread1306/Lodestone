@@ -158,6 +158,21 @@ LODESTONE_API void kp_type(Host* h, const char* text)
 // 1 if a menu was open
 LODESTONE_API int kp_close_menus() { return juce::PopupMenu::dismissAllActiveMenus() ? 1 : 0; }
 
+// Moves down and confirms. The result arrives after pumping messages.
+LODESTONE_API int kp_choose_in_menu(const int steps)
+{
+    juce::Component::SafePointer<juce::Component> menu = juce::Component::getCurrentlyModalComponent();
+    if (menu == nullptr)
+        return 0;
+    for (int i = 0; i < steps; ++i)
+        menu->keyPressed(juce::KeyPress(juce::KeyPress::downKey));
+    menu->keyPressed(juce::KeyPress(juce::KeyPress::returnKey));
+    return 1;
+}
+
+LODESTONE_API int kp_editor_width(Host* h) { return editorOf(*h).getWidth(); }
+LODESTONE_API int kp_editor_height(Host* h) { return editorOf(*h).getHeight(); }
+
 LODESTONE_API void kp_snapshot(Host* h, const char* path, const float scale)
 {
     auto& editor = editorOf(*h);

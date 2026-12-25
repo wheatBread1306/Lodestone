@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include <algorithm>
+#include <vector>
 
 LodestoneAudioProcessorEditor::Look::Look()
 {
@@ -63,11 +64,13 @@ LodestoneAudioProcessorEditor::LodestoneAudioProcessorEditor(LodestoneAudioProce
 {
     setLookAndFeel(&look);
     setOpaque(true);
+    addAndMakeVisible(name);
     addAndMakeVisible(tabs);
     addAndMakeVisible(mix);
     addAndMakeVisible(output);
     addAndMakeVisible(snapPage);
     addChildComponent(tonePage);
+    name.onClick = [this] { showSizes(); };
     tabs.onSelect = [this](const int index)
     {
         snapPage.setVisible(index == 0);
@@ -92,15 +95,41 @@ LodestoneAudioProcessorEditor::~LodestoneAudioProcessorEditor()
     setLookAndFeel(nullptr);
 }
 
+void LodestoneAudioProcessorEditor::showSizes()
+{
+    const auto* const display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds());
+    const auto screen = display != nullptr ? display->userBounds.toNearestInt() : juce::Rectangle<int>{};
+
+    // Skip sizes that do not fit the display
+    std::vector<int> sizes;
+    juce::StringArray names;
+    int selected = -1;
+    for (const int percent : {75, 100, 125, 150, 200})
+    {
+        const int width = Gui::baseWidth * percent / 100, height = Gui::baseHeight * percent / 100;
+        if (percent > 100 && (width > screen.getWidth() || height > screen.getHeight()))
+            break;
+        if (width == getWidth())
+            selected = static_cast<int>(sizes.size());
+        sizes.push_back(percent);
+        names.add(juce::String(percent) + " %");
+    }
+
+    Gui::showChoices(name, names, selected, scale, [this, sizes, screen](const int index)
+    {
+        const int percent = sizes[static_cast<size_t>(index)];
+        setSize(Gui::baseWidth * percent / 100, Gui::baseHeight * percent / 100);
+        // Standalone only: keep the window on screen
+        if (auto* const window = getTopLevelComponent(); window != this && juce::JUCEApplicationBase::isStandaloneApp())
+            window->setBounds(window->getBounds().constrainedWithin(screen));
+    });
+}
+
 void LodestoneAudioProcessorEditor::updateActive() { plugin.spectrumFeed().setActive(isShowing()); }
 
 void LodestoneAudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(Gui::Colours::background);
-    Gui::drawLogo(g, Gui::scaled({9.5f, 20.0f, 24.0f, 24.0f}, scale).toFloat());
-    g.setColour(Gui::Colours::text);
-    g.setFont(Gui::font(Gui::titleHeight, scale, Gui::Weight::medium));
-    g.drawText("Lodestone", Gui::scaled({43.5f, 13.0f, 140.0f, 38.0f}, scale), juce::Justification::centredLeft, false);
 }
 
 void LodestoneAudioProcessorEditor::resized()
@@ -111,6 +140,8 @@ void LodestoneAudioProcessorEditor::resized()
         component.setUiScale(scale);
         component.setBounds(Gui::scaled(r, scale));
     };
+    // Header row centred between the top and the graph (y = 32)
+    place(name, {6.0f, 13.0f, 154.0f, 38.0f});
     place(tabs, {190.0f, 19.0f, 124.0f, 30.0f});
     place(mix, {620.0f, 19.0f, 116.0f, 30.0f});
     place(output, {764.0f, 19.0f, 116.0f, 30.0f});
