@@ -89,6 +89,7 @@ KEYSNAP_API void ks_process(KeySnapEngine* e, float* left, float* right, const f
 
 KEYSNAP_API void ks_feed_active(KeySnapEngine* e, const int active) { e->feed().setActive(active != 0); }
 
+// which: 0 input, 1 output, 2 comp input, 3 gate gain, 4 comp gain. Returns the count written.
 KEYSNAP_API int ks_feed_read(KeySnapEngine* e, const int which, float* dest)
 {
     static_cast<void>(e->feed().pull());
@@ -124,16 +125,16 @@ KEYSNAP_API int ks_track_peaks(KeySnapEngine* e, const int mask, const float amo
     return static_cast<int>(tracker.tracks().size());
 }
 
-KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, const int showDetector, float* dest)
+KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, float* dest)
 {
     static_cast<void>(e->feed().pull());
     Gui::ToneLevels levels;
     for (int i = 0; i < 120; ++i)
     {
-        levels.observe(e->feed().readBuffer(), showDetector != 0);
+        levels.observe(e->feed().readBuffer());
         levels.advance(1.0f / 60.0f);
     }
-    for (const auto* v : {&levels.input(), &levels.kept(), &levels.reduction()})
+    for (const auto* v : {&levels.input(), &levels.kept(), &levels.compInput(), &levels.compOutput(), &levels.reduction()})
         dest = std::copy(v->begin(), v->end(), dest);
 }
 

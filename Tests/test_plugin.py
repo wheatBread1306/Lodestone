@@ -117,8 +117,10 @@ HEADING = {"Gate": (66, 400), "Comp": (276, 400), "Sat": (650, 400)}
 KEY = [44 + 836 * (n + 0.5) / 12 for n in range(12)]
 
 
-def graph(hz, level):
-    return 44 + 836 * np.log10(hz / 20) / 3, 64 + 270 * (0.5 - level / 96)
+def graph(hz, level, stage="Comp"):
+    """Position of a contour level in the Tone graph."""
+    top, height = (154, 180) if stage == "Comp" else (64, 270)
+    return 44 + 836 * np.log10(hz / 20) / 3, top + height * (0.5 - level / 96)
 
 
 def note_on(note):
@@ -307,7 +309,7 @@ class EditorTest(unittest.TestCase):
                     low, high = dict(gateThreshold=(-120, 0), compThreshold=(-80, 0), satDrive=(0, 48))[names[0]]
                     p = self.tone(**{names[0]: low + (high - low) * value})
                     p.click(HEADING[stage])
-                    p.double_click(graph(500, 12))
+                    p.double_click(graph(500, 12, stage))
                     path = f"{folder}/{stage}{value}.png"
                     p.snapshot(path)
                     with Image.open(path) as image:
@@ -320,18 +322,23 @@ class EditorTest(unittest.TestCase):
             p.double_click(graph(30 * 1.35 ** i, 25 - 50 * (i % 2)))
         self.assertEqual(len(p.contour(1)), 16)
 
+    def test_reduction_area_adds_no_points(self):
+        p = self.tone()
+        p.double_click((400, 100))
+        self.assertEqual(len(p.contour(1)), 2)
+
     def test_selecting_a_stage(self):
         p = self.tone(gateThreshold=-48)
         p.click(HEADING["Sat"])
-        p.double_click(graph(200, 40))                                  # Sat is limited to 24 dB
+        p.double_click(graph(200, 40, "Sat"))                                  # Sat is limited to 24 dB
         self.assertPoints(p, 2, [(20, 0), (200, 24), (20000, 0)])
         p.click(HEADING["Gate"])
-        p.double_click(graph(200, -30))
+        p.double_click(graph(200, -30, "Gate"))
         self.assertPoints(p, 0, [(20, 0), (200, -30), (20000, 0)])
-        p.click(graph(120, 24 * np.log10(6)))                           # other stages' contours are not hit
-        p.click(graph(2000, 0))
+        p.click(graph(120, 24 * np.log10(6), "Gate"))                           # other stages' contours are not hit
+        p.click(graph(2000, 0, "Gate"))
         self.assertEqual([len(p.contour(s)) for s in range(3)], [3, 2, 3])
-        p.double_click(graph(2000, -40))
+        p.double_click(graph(2000, -40, "Gate"))
         self.assertEqual([len(p.contour(s)) for s in range(3)], [4, 2, 3])
 
     def test_values(self):

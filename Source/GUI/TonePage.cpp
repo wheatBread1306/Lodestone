@@ -192,13 +192,14 @@ namespace Gui
             const float y = std::min(static_cast<float>(graph.getY()) + height * static_cast<float>(graph.getHeight()), static_cast<float>(graph.getBottom()) - 7.0f * scale);
             g.drawText(text, juce::Rectangle<float>(x * scale, y - 8.0f * scale, width * scale, 16.0f * scale), justification, false);
         };
+        const auto lane = ToneScale::laneOf(current);
         for (const int db : {0, -24, -48, -72, -96})
-            label(juce::String(db), ToneScale::heightOf(static_cast<float>(db)), 0.0f, 37.0f, juce::Justification::centredRight);
+            label(juce::String(db), lane.heightOf(static_cast<float>(db)), 0.0f, 37.0f, juce::Justification::centredRight);
         // Contour scale
         g.setFont(font(10.0f, scale));
         g.setColour(Colours::text);
         for (const int db : {24, 0, -24})
-            label((db > 0 ? "+" : "") + juce::String(db), ToneScale::lineHeightOf(static_cast<float>(db)), 881.0f, 19.0f, juce::Justification::centredLeft);
+            label((db > 0 ? "+" : "") + juce::String(db), lane.lineHeightOf(static_cast<float>(db)), 881.0f, 19.0f, juce::Justification::centredLeft);
         for (size_t i = 0; i < names.size(); ++i)
         {
             const bool chosen = i == static_cast<size_t>(current);

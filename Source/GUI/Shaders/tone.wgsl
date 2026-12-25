@@ -9,10 +9,10 @@ struct Params {
     lineHalfWidth : f32,
     lineCount : f32,            // points
     bandEdge : f32,
-    padding : f32,
-    colours : array<vec4f, 7>,
+    outlineHalfWidth : f32,     // negative = no outline
+    colours : array<vec4f, 8>,  // background, input, output, band, band edge, 0 dB line, contour, outline
     points : array<vec4f, 8>,   // 16 points, two per element
-    levels : array<vec4f, 180>,
+    levels : array<vec4f, 180>, // input, output, reduction: 240 values each
 }
 @group(0) @binding(0) var<uniform> params : Params;
 
@@ -55,6 +55,12 @@ fn lineDistance(p : vec2f) -> f32 {
     return nearest;
 }
 
+// Distance to the curve, corrected for slope
+fn curveDistance(curve : i32, p : vec2f) -> f32 {
+    let slope = 0.5 * (levelAt(curve, p.x + 1.0) - levelAt(curve, p.x - 1.0));
+    return abs(p.y - levelAt(curve, p.x)) / sqrt(1.0 + slope * slope);
+}
+
 fn below(p : vec2f, y : f32) -> f32 { return clamp(p.y - y + 0.5, 0.0, 1.0); }
 fn above(p : vec2f, y : f32) -> f32 { return clamp(y - p.y + 0.5, 0.0, 1.0); }
 
@@ -66,6 +72,7 @@ fn fs(@builtin(position) pos : vec4f) -> @location(0) vec4f {
     var c = params.colours[0].rgb;
     c = mix(c, params.colours[1].rgb, below(p, levelAt(0, p.x)));
     c = mix(c, params.colours[2].rgb, below(p, levelAt(1, p.x)));
+    c = mix(c, params.colours[7].rgb, clamp(params.outlineHalfWidth + 0.5 - curveDistance(0, p), 0.0, 1.0));
     c = mix(c, params.colours[4].rgb, above(p, band));
     c = mix(c, params.colours[3].rgb, above(p, band - params.bandEdge));
     c = mix(c, params.colours[5].rgb, clamp(params.zeroHalfWidth + 0.5 - abs(p.y - params.zeroY), 0.0, 1.0));

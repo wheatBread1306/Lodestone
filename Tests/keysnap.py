@@ -14,7 +14,7 @@ MAJOR, MINOR, HARMONIC_MINOR, MAJOR_PENTATONIC, MINOR_PENTATONIC, CHROMATIC = ra
 SOFT, TANH, HARD, LINEAR, SINE = range(5)
 GATE, COMP, SAT = range(3)
 MAX_POINTS = 16
-INPUT, OUTPUT, SIDECHAIN, GATE_GAIN, COMP_GAIN = range(5)
+INPUT, OUTPUT, COMP_INPUT, GATE_GAIN, COMP_GAIN = range(5)
 MAX_BINS = 8193
 
 
@@ -51,7 +51,7 @@ def _load():
         "ks_feed_active": (None, [ct.c_void_p, ct.c_int]),
         "ks_feed_read": (ct.c_int, [ct.c_void_p, ct.c_int, FP]),
         "ks_track_peaks": (ct.c_int, [ct.c_void_p, ct.c_int, ct.c_float, ct.c_float, ct.c_float, FP]),
-        "ks_tone_levels": (None, [ct.c_void_p, ct.c_int, FP]),
+        "ks_tone_levels": (None, [ct.c_void_p, FP]),
         "ks_scale_mask": (ct.c_int, [ct.c_int, ct.c_int]),
         "ks_correction": (ct.c_float, [ct.c_float, ct.c_int]),
         "ks_has_non_finite": (ct.c_int, [FP, ct.c_int]),

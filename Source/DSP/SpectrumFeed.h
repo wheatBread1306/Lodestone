@@ -11,9 +11,8 @@ namespace KeySnap
     struct SpectrumFrame final
     {
         BinArray gateInput, snapInput;
-        BinArray compInput;
+        BinArray compInput, compOutput;     // output includes makeup
         BinArray compGain;      // linear, without makeup, lower of left and right
-        bool sidechained = false;
         FftLayout layout{};
     };
 

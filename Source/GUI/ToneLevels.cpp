@@ -14,7 +14,7 @@ namespace Gui
         }
     }
 
-    void ToneLevels::observe(const KeySnap::SpectrumFrame& frame, const bool showDetector)
+    void ToneLevels::observe(const KeySnap::SpectrumFrame& frame)
     {
         sinceFrame = 0.0f;
         const int count = frame.layout.bins();
@@ -24,12 +24,10 @@ namespace Gui
             toDecibels(source.data(), bins.data(), 3.0103f, 1.0e-14f, count);
             spread(frame.layout, track.goal);
         };
-        const bool detector = showDetector && frame.sidechained;
-        power(detector ? frame.compInput : frame.gateInput, inputTrack);
-        if (detector)
-            keptTrack.goal = inputTrack.goal;
-        else
-            power(frame.snapInput, keptTrack);
+        power(frame.gateInput, inputTrack);
+        power(frame.snapInput, keptTrack);
+        power(frame.compInput, compInputTrack);
+        power(frame.compOutput, compOutputTrack);
 
         toDecibels(frame.compGain.data(), bins.data(), -6.0206f, 1.0e-7f, count);
         spread(frame.layout, reductionTrack.goal);
@@ -79,7 +77,7 @@ namespace Gui
     void ToneLevels::advance(const float seconds)
     {
         sinceFrame += seconds;
-        for (auto* track : {&inputTrack, &keptTrack, &reductionTrack})
+        for (auto* track : {&inputTrack, &keptTrack, &compInputTrack, &compOutputTrack, &reductionTrack})
         {
             if (sinceFrame > 0.2f)      // stopped
                 track->goal.fill(track->rest);

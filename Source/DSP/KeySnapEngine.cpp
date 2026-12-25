@@ -181,7 +181,7 @@ namespace KeySnap
                 writePower(spectrum, c, bins, shown->snapInput);
             snappers[c].process(spectrum, snap);
             if (shown != nullptr)
-                writePower(detector, c, bins, shown->compInput);
+                writePower(spectrum, c, bins, shown->compInput);
             if (settings.compOn)
             {
                 if (!compWasOn)
@@ -190,6 +190,8 @@ namespace KeySnap
                 if (shown != nullptr)
                     writeGain(compressors[c].gains(), c, bins, shown->compGain);
             }
+            if (shown != nullptr)
+                writePower(spectrum, c, bins, shown->compOutput);
             if (settings.satOn)
                 BinSaturator::process(spectrum, contourMap.drive(), settings.satShape, settings.satLevelDb, range);
         }
@@ -199,7 +201,6 @@ namespace KeySnap
         {
             if (!settings.compOn)
                 std::fill_n(shown->compGain.data(), bins, 1.0f);
-            shown->sidechained = useSidechain;
             shown->layout = layout;
             spectrumFeed.publish();
         }

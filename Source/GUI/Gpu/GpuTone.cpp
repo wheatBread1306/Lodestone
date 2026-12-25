@@ -10,14 +10,14 @@ namespace Gpu
 {
     namespace
     {
-        enum Colour : size_t { background, gated, silhouette, band, bandEdge, zeroLine, line, numColours };
+        enum Colour : size_t { background, gated, silhouette, band, bandEdge, zeroLine, line, outline, numColours };
 
         // Matches Params in the shader
         struct ParamsData final
         {
             float width, height, originX, originY;
             float lowX, highX, zeroY, zeroHalfWidth;
-            float lineHalfWidth, lineCount, bandEdgeWidth, padding;
+            float lineHalfWidth, lineCount, bandEdgeWidth, outlineHalfWidth;
             std::array<std::array<float, 4>, numColours> colours;
             std::array<std::array<float, 2>, KeySnap::Contour::maxPoints> points;
             std::array<Gui::ToneState::Levels, 3> levels;
@@ -54,6 +54,9 @@ namespace Gpu
         const auto width = static_cast<float>(job.area.getWidth()), height = static_cast<float>(job.area.getHeight());
         const float scale = state.uiScale * job.scale;
 
+        const bool comp = state.stage == KeySnap::Stage::comp;
+        const auto lane = ToneScale::laneOf(state.stage);
+
         ParamsData p{};
         p.width = width;
         p.height = height;
@@ -61,14 +64,15 @@ namespace Gpu
         p.originY = static_cast<float>(job.area.getY());
         p.lowX = state.low * width;
         p.highX = state.high * width;
-        p.zeroY = 0.5f * height;
+        p.zeroY = lane.lineHeightOf(0.0f) * height;
         p.zeroHalfWidth = std::max(0.5f, 0.5f * scale);
         p.lineHalfWidth = ToneScale::lineHalfWidth * scale;
         p.lineCount = static_cast<float>(state.line.count);
         p.bandEdgeWidth = ToneScale::bandEdge * scale;
+        p.outlineHalfWidth = comp ? ToneScale::outlineHalfWidth * scale : -1.0f;
         for (size_t k = 0; k < static_cast<size_t>(state.line.count); ++k)
-            p.points[k] = {state.line.points[k].position * width, ToneScale::lineHeightOf(state.line.points[k].decibels) * height};
-        const std::array sources{&state.input, &state.kept, &state.reduction};
+            p.points[k] = {state.line.points[k].position * width, lane.lineHeightOf(state.line.points[k].decibels) * height};
+        const std::array sources{&state.input, &state.shape, &state.reduction};
         for (size_t curve = 0; curve < sources.size(); ++curve)
             for (size_t i = 0; i < p.levels[curve].size(); ++i)
                 p.levels[curve][i] = (*sources[curve])[i] * height;
@@ -78,12 +82,13 @@ namespace Gpu
             p.colours[index] = {c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue(), 1.0f};
         };
         set(background, Colours::well);
-        set(gated, Colours::silhouetteGated);
-        set(silhouette, state.highlightKept ? Colours::accent : Colours::silhouette);
+        set(gated, comp ? Colours::well : Colours::silhouetteGated);
+        set(silhouette, state.stage == KeySnap::Stage::gate ? Colours::accent : Colours::silhouette);
         set(band, Colours::reduction);
         set(bandEdge, Colours::accent);
         set(zeroLine, Colours::zeroLine);
         set(line, Colours::text);
+        set(outline, Colours::textDim);
         wgpuQueueWriteBuffer(device.getQueue(), params.get(), 0, &p, sizeof(p));
     }
 

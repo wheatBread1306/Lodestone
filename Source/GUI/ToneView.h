@@ -18,13 +18,14 @@ namespace Gui
         [[nodiscard]] const juce::Image& image() const noexcept { return target; }
 
     private:
+        void connect(const std::vector<float>& centre, float half, std::vector<float>& top, std::vector<float>& bottom);
         void updateColumns(const ToneState& state, float pixelScale);
         void blend(juce::Colour colour) noexcept;
         void blendBetween(juce::Colour colour, const std::vector<float>& top, const std::vector<float>& bottom, float y) noexcept;
 
         juce::Image target;
         // per column: y in pixels, and brightness
-        std::vector<float> inputTop, keptTop, bandBottom, bandInner, lineY, lineTop, lineBottom, above, below, shade;
+        std::vector<float> inputTop, shapeTop, bandBottom, bandInner, outlineTop, outlineBottom, lineY, lineTop, lineBottom, above, below, shade;
         std::vector<float> red, green, blue, coverage;      // one row
     };
 
@@ -63,7 +64,7 @@ namespace Gui
         [[nodiscard]] int findPoint(juce::Point<float> position) const;     // -1 if none
         [[nodiscard]] float distanceToLine(juce::Point<float> position) const;
         [[nodiscard]] float toPosition(float x) const { return std::clamp(x / static_cast<float>(std::max(getWidth(), 1)), 0.0f, 1.0f); }
-        [[nodiscard]] float toDecibels(float y) const { return ToneScale::lineDecibelsAt(y / static_cast<float>(std::max(getHeight(), 1))); }
+        [[nodiscard]] float toDecibels(float y) const { return ToneScale::laneOf(state.stage).lineDecibelsAt(y / static_cast<float>(std::max(getHeight(), 1))); }
 
         KeySnapAudioProcessor& processor;
         const std::atomic<float> &rangeLow, &rangeHigh;
