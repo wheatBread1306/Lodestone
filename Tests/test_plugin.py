@@ -37,7 +37,7 @@ def _load():
             ("kp_type", None, [host, ct.c_char_p]),
             ("kp_close_menus", ct.c_int, []),
             ("kp_choose_in_menu", ct.c_int, [ct.c_int]),
-            ("kp_snapshot_menu", ct.c_int, [ct.c_char_p, ct.c_float]),
+            ("kp_snapshot_menu", ct.c_int, [ct.c_char_p, ct.c_float, ct.c_int]),
             ("kp_editor_width", ct.c_int, [host]),
             ("kp_editor_height", ct.c_int, [host]),
             ("kp_snapshot", None, [host, ct.c_char_p, ct.c_float]),

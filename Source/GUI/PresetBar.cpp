@@ -69,7 +69,9 @@ namespace Gui
     void PresetBar::paint(juce::Graphics& g)
     {
         g.fillAll(background);
-        const auto area = getLocalBounds().withTrimmedBottom(scaled(3.0f, scale));
+        const auto area = getLocalBounds();
+        g.setColour(Colours::well);
+        fillRounded(g, area.toFloat(), 4.0f * scale);
         const float inset = static_cast<float>(getHeight()) * 0.5f, middle = static_cast<float>(area.getCentreY());
         const float half = 4.5f * scale, reach = 3.5f * scale;
         const auto arrow = [&](const float centre, const bool right, const Part part)
@@ -110,7 +112,7 @@ namespace Gui
         menu.addItem(first + 1, "Save As...");
         menu.addItem(first + 2, "Show Folder");
         menu.addItem(first + 3, "Init");
-        showMenu(*this, std::move(menu), scale, [this, files, first](const int id)
+        showMenu(*this, std::move(menu), scale, getWidth(), [this, files, first](const int id)
         {
             if (id < first)
             {

@@ -32,7 +32,8 @@ namespace Gui
     };
 
     // Calls chosen with the item id
-    void showMenu(juce::Component& target, juce::PopupMenu menu, float scale, std::function<void(int)> chosen);
+    void showMenu(juce::Component& target, juce::PopupMenu menu, float scale, int minimumWidth, std::function<void(int)> chosen);
+    inline constexpr float menuItemHeight = 26.0f;
 
     // Calls chosen with the index
     void showChoices(juce::Component& target, const juce::StringArray& choices, int selected, float scale,

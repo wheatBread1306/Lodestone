@@ -170,11 +170,14 @@ LODESTONE_API int kp_choose_in_menu(const int steps)
     return 1;
 }
 
-LODESTONE_API int kp_snapshot_menu(const char* path, const float scale)
+// Moves down, then saves an image
+LODESTONE_API int kp_snapshot_menu(const char* path, const float scale, const int steps)
 {
     auto* const menu = juce::Component::getCurrentlyModalComponent();
     if (menu == nullptr)
         return 0;
+    for (int i = 0; i < steps; ++i)
+        menu->keyPressed(juce::KeyPress(juce::KeyPress::downKey));
     const juce::File file(juce::String::fromUTF8(path));
     file.deleteFile();
     juce::FileOutputStream stream(file);

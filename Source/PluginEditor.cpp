@@ -5,7 +5,7 @@
 
 LodestoneAudioProcessorEditor::Look::Look()
 {
-    setColour(juce::PopupMenu::backgroundColourId, Gui::Colours::track);
+    setColour(juce::PopupMenu::backgroundColourId, juce::Colours::transparentBlack);     // for the rounded corners
     setColour(juce::PopupMenu::textColourId, Gui::Colours::text);
     setColour(juce::PopupMenu::highlightedBackgroundColourId, Gui::Colours::accent);
     setColour(juce::PopupMenu::highlightedTextColourId, Gui::Colours::text);
@@ -27,13 +27,14 @@ void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, c
     if (isSeparator)
     {
         g.setColour(Gui::Colours::zeroLine);
-        g.fillRect(area.withSizeKeepingCentre(area.getWidth(), 1));
+        g.fillRect(area.reduced(area.getHeight(), 0).withSizeKeepingCentre(area.getWidth() - area.getHeight() * 2, std::max(1, area.getHeight() / 12)));
         return;
     }
     if (isHighlighted)
     {
         g.setColour(findColour(juce::PopupMenu::highlightedBackgroundColourId));
-        g.fillRect(area);
+        const float unit = static_cast<float>(area.getHeight()) / Gui::menuItemHeight;
+        Gui::fillRounded(g, area.toFloat().reduced(5.0f * unit, 0.0f), 4.0f * unit);
     }
     g.setColour(findColour(isHighlighted ? juce::PopupMenu::highlightedTextColourId : juce::PopupMenu::textColourId));
 
@@ -54,10 +55,38 @@ void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, c
     g.drawText(text, r, juce::Justification::centredLeft, false);
 }
 
+// Scale from the item height
+int LodestoneAudioProcessorEditor::Look::getPopupMenuBorderSizeWithOptions(const juce::PopupMenu::Options& options)
+{
+    return Gui::scaled(5.0f, static_cast<float>(options.getStandardItemHeight()) / Gui::menuItemHeight);
+}
+
+void LodestoneAudioProcessorEditor::Look::getIdealPopupMenuItemSizeWithOptions(const juce::String& text, const bool isSeparator,
+                                                                              const int standardMenuItemHeight, int& idealWidth,
+                                                                              int& idealHeight, const juce::PopupMenu::Options& options)
+{
+    LookAndFeel_V4::getIdealPopupMenuItemSizeWithOptions(text, isSeparator, standardMenuItemHeight, idealWidth, idealHeight, options);
+    if (isSeparator)
+        idealHeight = standardMenuItemHeight * 2 / 5;
+}
+
+void LodestoneAudioProcessorEditor::Look::drawPopupMenuBackgroundWithOptions(juce::Graphics& g, const int width, const int height,
+                                                                            const juce::PopupMenu::Options& options)
+{
+    const float scale = static_cast<float>(options.getStandardItemHeight()) / Gui::menuItemHeight;
+    const auto area = juce::Rectangle<int>(width, height).toFloat();
+    g.setColour(Gui::Colours::zeroLine);
+    Gui::fillRounded(g, area, 6.0f * scale);
+    g.setColour(Gui::Colours::panel);
+    Gui::fillRounded(g, area.reduced(scale), 5.0f * scale);
+}
+
 void LodestoneAudioProcessorEditor::Look::drawPopupMenuUpDownArrow(juce::Graphics& g, const int width, const int height,
                                                                  const bool isScrollUpArrow)
 {
-    g.fillAll(findColour(juce::PopupMenu::backgroundColourId));
+    // Leaves the frame visible
+    g.setColour(Gui::Colours::panel);
+    g.fillRect(juce::Rectangle<int>(width, height).reduced(height / 3, 2));
     g.setColour(Gui::Colours::textDim);
     const int step = std::max(1, height / 8);
     const int left = width / 2 - step * 3, top = height / 2 - step * 3 / 2;
@@ -159,7 +188,7 @@ void LodestoneAudioProcessorEditor::resized()
     // Header row centred between the top and the graph (y = 32)
     place(name, {6.0f, 13.0f, 154.0f, 38.0f});
     place(tabs, {190.0f, 19.0f, 124.0f, 30.0f});
-    place(presetBar, {336.0f, 19.0f, 240.0f, 30.0f});
+    place(presetBar, {336.0f, 18.0f, 240.0f, 29.0f});
     place(mix, {620.0f, 19.0f, 116.0f, 30.0f});
     place(output, {764.0f, 19.0f, 116.0f, 30.0f});
     const auto page = getLocalBounds().withTop(Gui::scaled(52.0f, scale));

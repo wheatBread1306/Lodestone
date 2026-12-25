@@ -27,6 +27,13 @@ private:
                                bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text,
                                const juce::String& shortcutKeyText, const juce::Drawable* icon,
                                const juce::Colour* textColour) override;
+        void drawPopupMenuBackgroundWithOptions(juce::Graphics& g, int width, int height,
+                                                const juce::PopupMenu::Options& options) override;
+        int getPopupMenuBorderSizeWithOptions(const juce::PopupMenu::Options& options) override;
+        void getIdealPopupMenuItemSizeWithOptions(const juce::String& text, bool isSeparator, int standardMenuItemHeight,
+                                                  int& idealWidth, int& idealHeight,
+                                                  const juce::PopupMenu::Options& options) override;
+        int getMenuWindowFlags() override { return 0; }     // the shadow is square
         void drawPopupMenuUpDownArrow(juce::Graphics& g, int width, int height, bool isScrollUpArrow) override;
     };
 
