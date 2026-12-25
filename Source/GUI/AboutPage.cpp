@@ -27,6 +27,7 @@ namespace Gui
     {
         addAndMakeVisible(site);
         addAndMakeVisible(github);
+        addAndMakeVisible(license);
     }
 
     void AboutPage::resized()
@@ -38,6 +39,7 @@ namespace Gui
         };
         place(site, {282.0f, 333.0f, 120.0f, 26.0f});
         place(github, {416.0f, 333.0f, 202.0f, 26.0f});
+        place(license, {395.0f, 493.0f, 110.0f, 26.0f});
     }
 
     void AboutPage::paint(juce::Graphics& g)
@@ -55,7 +57,10 @@ namespace Gui
         line("Lodestone", 246.0f, 40.0f, Weight::medium, Colours::text);
         line("Version " JucePlugin_VersionString, 288.0f, 15.0f, Weight::regular, Colours::textDim);
         line(JucePlugin_Manufacturer, 312.0f, 15.0f, Weight::regular, Colours::textDim);
-        line("Built with", 420.0f, 13.0f, Weight::regular, Colours::textDim);
-        line("JUCE,  juce-webgpu,  wgpu-native,  IBM Plex Sans", 444.0f, 15.0f, Weight::regular, Colours::text);
+        line("Built with", 392.0f, 13.0f, Weight::regular, Colours::textDim);
+        line("JUCE,  juce-webgpu,  wgpu-native,  IBM Plex Sans", 416.0f, 15.0f, Weight::regular, Colours::text);
+        line(juce::String::fromUTF8("Copyright \xc2\xa9 2026 " JucePlugin_Manufacturer), 462.0f, 13.0f, Weight::regular, Colours::textDim);
+        line("Free software under the GNU AGPLv3. You may redistribute it under that license. It comes with no warranty.", 482.0f, 13.0f,
+             Weight::regular, Colours::textDim);
     }
 }

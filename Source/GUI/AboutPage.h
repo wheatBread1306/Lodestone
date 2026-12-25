@@ -30,5 +30,6 @@ namespace Gui
     private:
         LinkText site{"wheatbread.dev", "https://wheatbread.dev/"};
         LinkText github{"github.com/wheatBread1306", "https://github.com/wheatBread1306"};
+        LinkText license{"View license", "https://www.gnu.org/licenses/agpl-3.0.html"};
     };
 }
