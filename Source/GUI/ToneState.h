@@ -12,7 +12,7 @@ namespace Gui
     namespace ToneScale
     {
         inline constexpr float rangeDb = 96.0f;
-        inline constexpr float minHz = KeySnap::Contour::minHz, maxHz = 20000.0f;
+        inline constexpr float minHz = Lodestone::Contour::minHz, maxHz = 20000.0f;
         inline constexpr float outsideRangeGain = 0.45f;            // brightness outside Low / High
         inline constexpr float lineHalfWidth = 1.25f;               // base size
         inline constexpr float outlineHalfWidth = 0.75f;           // base size
@@ -20,11 +20,11 @@ namespace Gui
 
         [[nodiscard]] inline float positionOf(const float hz) noexcept
         {
-            return ApproxMath::precise_log2(hz / minHz) / KeySnap::Contour::log2Range;
+            return ApproxMath::precise_log2(hz / minHz) / Lodestone::Contour::log2Range;
         }
         [[nodiscard]] inline float hzAt(const float position) noexcept
         {
-            return minHz * ApproxMath::precise_exp2(position * KeySnap::Contour::log2Range);
+            return minHz * ApproxMath::precise_exp2(position * Lodestone::Contour::log2Range);
         }
 
         // Comp reserves the top third for gain reduction
@@ -39,9 +39,9 @@ namespace Gui
             [[nodiscard]] constexpr float lineDecibelsAt(const float y) const noexcept { return (0.5f - (y - top) / height) * rangeDb; }
         };
         inline constexpr float bandHeight = 1.0f / 3.0f;
-        [[nodiscard]] constexpr Lane laneOf(const KeySnap::Stage stage) noexcept
+        [[nodiscard]] constexpr Lane laneOf(const Lodestone::Stage stage) noexcept
         {
-            return stage == KeySnap::Stage::comp ? Lane{bandHeight, 1.0f - bandHeight} : Lane{0.0f, 1.0f};
+            return stage == Lodestone::Stage::comp ? Lane{bandHeight, 1.0f - bandHeight} : Lane{0.0f, 1.0f};
         }
 
         // Clamped at maxReductionDb
@@ -61,10 +61,10 @@ namespace Gui
         // Comp and Sat outline the input only
         Levels input{}, shape{};
         Levels reduction{};             // Comp only, from the top
-        KeySnap::Stage stage = KeySnap::Stage::comp;
+        Lodestone::Stage stage = Lodestone::Stage::comp;
         bool delta = false;             // shape holds the delta instead of the output
 
-        KeySnap::Contour line{};        // y in dB
+        Lodestone::Contour line{};        // y in dB
         float low = 0.0f, high = 1.0f;  // low <= high
         float uiScale = 1.0f;
 

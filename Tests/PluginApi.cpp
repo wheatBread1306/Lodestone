@@ -6,9 +6,9 @@
 #include <memory>
 
 #if defined(_WIN32)
-#define KEYSNAP_API extern "C" __declspec(dllexport)
+#define LODESTONE_API extern "C" __declspec(dllexport)
 #else
-#define KEYSNAP_API extern "C" __attribute__((visibility("default")))
+#define LODESTONE_API extern "C" __attribute__((visibility("default")))
 #endif
 
 namespace
@@ -16,7 +16,7 @@ namespace
     struct Host final
     {
         juce::ScopedJuceInitialiser_GUI juce;
-        KeySnapAudioProcessor processor;
+        LodestoneAudioProcessor processor;
         juce::MidiBuffer midi;
         std::unique_ptr<juce::AudioProcessorEditor> editor;     // never on the desktop
         juce::Component::SafePointer<juce::Component> clicked;
@@ -40,7 +40,7 @@ namespace
 }
 
 // nullptr if the layout is rejected
-KEYSNAP_API Host* kp_create(const double sampleRate, const int blockSize, const int mainChannels, const int sidechainChannels)
+LODESTONE_API Host* kp_create(const double sampleRate, const int blockSize, const int mainChannels, const int sidechainChannels)
 {
     auto host = std::make_unique<Host>();
     juce::AudioProcessor::BusesLayout layout;
@@ -53,45 +53,45 @@ KEYSNAP_API Host* kp_create(const double sampleRate, const int blockSize, const 
     return host.release();
 }
 
-KEYSNAP_API void kp_destroy(Host* h) { delete h; }
-KEYSNAP_API int kp_latency(const Host* h) { return h->processor.getLatencySamples(); }
-KEYSNAP_API int kp_target_mask(const Host* h) { return h->processor.targetMask(); }
+LODESTONE_API void kp_destroy(Host* h) { delete h; }
+LODESTONE_API int kp_latency(const Host* h) { return h->processor.getLatencySamples(); }
+LODESTONE_API int kp_target_mask(const Host* h) { return h->processor.targetMask(); }
 
-KEYSNAP_API void kp_set(Host* h, const char* id, const float value)
+LODESTONE_API void kp_set(Host* h, const char* id, const float value)
 {
     auto* p = h->processor.apvts.getParameter(id);
     p->setValueNotifyingHost(p->convertTo0to1(value));
 }
 
-KEYSNAP_API float kp_get(Host* h, const char* id)
+LODESTONE_API float kp_get(Host* h, const char* id)
 {
     auto* p = h->processor.apvts.getParameter(id);
     return p->convertFrom0to1(p->getValue());
 }
 
-KEYSNAP_API void kp_text(Host* h, const char* id, const float value, char* dest, const int size)
+LODESTONE_API void kp_text(Host* h, const char* id, const float value, char* dest, const int size)
 {
     auto* p = h->processor.apvts.getParameter(id);
     p->getText(p->convertTo0to1(value), 0).copyToUTF8(dest, static_cast<size_t>(size));
 }
 
-KEYSNAP_API float kp_value(Host* h, const char* id, const char* text)
+LODESTONE_API float kp_value(Host* h, const char* id, const char* text)
 {
     auto* p = h->processor.apvts.getParameter(id);
     return p->convertFrom0to1(p->getValueForText(juce::String::fromUTF8(text)));
 }
 
 // points: (position, dB) pairs
-KEYSNAP_API void kp_set_contour(Host* h, const int stage, const float* points, const int count)
+LODESTONE_API void kp_set_contour(Host* h, const int stage, const float* points, const int count)
 {
-    KeySnap::Contour contour;
+    Lodestone::Contour contour;
     contour.count = count;
     for (int i = 0; i < count; ++i)
         contour.points[static_cast<size_t>(i)] = {points[2 * i], points[2 * i + 1]};
-    h->processor.setContour(static_cast<KeySnap::Stage>(stage), contour);
+    h->processor.setContour(static_cast<Lodestone::Stage>(stage), contour);
 }
 
-KEYSNAP_API int kp_get_contour(const Host* h, const int stage, float* points)
+LODESTONE_API int kp_get_contour(const Host* h, const int stage, float* points)
 {
     const auto contour = h->processor.getContours()[static_cast<size_t>(stage)];
     for (int i = 0; i < contour.count; ++i)
@@ -103,7 +103,7 @@ KEYSNAP_API int kp_get_contour(const Host* h, const int stage, float* points)
 }
 
 // Replaces one contour string in the saved state; empty removes it
-KEYSNAP_API void kp_load_contour_text(Host* h, const char* property, const char* text)
+LODESTONE_API void kp_load_contour_text(Host* h, const char* property, const char* text)
 {
     juce::MemoryBlock state;
     h->processor.getStateInformation(state);
@@ -117,7 +117,7 @@ KEYSNAP_API void kp_load_contour_text(Host* h, const char* property, const char*
 }
 
 // Press at (x, y), drag to (toX, toY), release. clicks = 2 double-clicks, 0 only hovers.
-KEYSNAP_API void kp_mouse(Host* h, const float x, const float y, const float toX, const float toY, const int clicks,
+LODESTONE_API void kp_mouse(Host* h, const float x, const float y, const float toX, const float toY, const int clicks,
                           const int rightButton)
 {
     auto& editor = editorOf(*h);
@@ -148,7 +148,7 @@ KEYSNAP_API void kp_mouse(Host* h, const float x, const float y, const float toX
 }
 
 // \r = Enter, \x1b = Esc
-KEYSNAP_API void kp_type(Host* h, const char* text)
+LODESTONE_API void kp_type(Host* h, const char* text)
 {
     for (; *text != 0; ++text)
         h->clicked->keyPressed(*text == '\r' ? juce::KeyPress(juce::KeyPress::returnKey) : *text == '\x1b' ? juce::KeyPress(juce::KeyPress::escapeKey)
@@ -156,9 +156,9 @@ KEYSNAP_API void kp_type(Host* h, const char* text)
 }
 
 // 1 if a menu was open
-KEYSNAP_API int kp_close_menus() { return juce::PopupMenu::dismissAllActiveMenus() ? 1 : 0; }
+LODESTONE_API int kp_close_menus() { return juce::PopupMenu::dismissAllActiveMenus() ? 1 : 0; }
 
-KEYSNAP_API void kp_snapshot(Host* h, const char* path, const float scale)
+LODESTONE_API void kp_snapshot(Host* h, const char* path, const float scale)
 {
     auto& editor = editorOf(*h);
     const juce::File file(juce::String::fromUTF8(path));
@@ -168,13 +168,13 @@ KEYSNAP_API void kp_snapshot(Host* h, const char* path, const float scale)
 }
 
 // For the next kp_process
-KEYSNAP_API void kp_midi(Host* h, const juce::uint8* bytes, const int numBytes, const int position)
+LODESTONE_API void kp_midi(Host* h, const juce::uint8* bytes, const int numBytes, const int position)
 {
     h->midi.addEvent(bytes, numBytes, position);
 }
 
 // channels: main, then sidechain. Output goes to the main channels.
-KEYSNAP_API void kp_process(Host* h, float** channels, const int numChannels, const int numSamples, const int bypassed)
+LODESTONE_API void kp_process(Host* h, float** channels, const int numChannels, const int numSamples, const int bypassed)
 {
     juce::AudioBuffer<float> buffer(channels, numChannels, numSamples);
     if (bypassed != 0)
@@ -184,7 +184,7 @@ KEYSNAP_API void kp_process(Host* h, float** channels, const int numChannels, co
     h->midi.clear();
 }
 
-KEYSNAP_API void kp_copy_state(Host* from, Host* to)
+LODESTONE_API void kp_copy_state(Host* from, Host* to)
 {
     juce::MemoryBlock state;
     from->processor.getStateInformation(state);

@@ -9,8 +9,8 @@
 
 namespace Gui
 {
-    using KeySnap::Contour;
-    using KeySnap::Stage;
+    using Lodestone::Contour;
+    using Lodestone::Stage;
 
     namespace
     {
@@ -139,7 +139,7 @@ namespace Gui
         }
     }
 
-    ToneView::ToneView(KeySnapAudioProcessor& p)
+    ToneView::ToneView(LodestoneAudioProcessor& p)
         : processor(p),
           rangeLow(*p.apvts.getRawParameterValue(Parameters::RANGE_LOW_ID)),
           rangeHigh(*p.apvts.getRawParameterValue(Parameters::RANGE_HIGH_ID)),
@@ -173,7 +173,7 @@ namespace Gui
         const bool gate = selected == Stage::gate, comp = selected == Stage::comp;
         const auto lane = ToneScale::laneOf(selected);
         const auto& input = gate ? levels.input() : comp ? levels.compInput() : levels.compOutput();
-        next.delta = levels.delta() != KeySnap::Delta::off && static_cast<int>(levels.delta()) == static_cast<int>(selected) + 1;
+        next.delta = levels.delta() != Lodestone::Delta::off && static_cast<int>(levels.delta()) == static_cast<int>(selected) + 1;
         const auto& shape = next.delta ? levels.deltaOutput() : gate ? levels.kept() : comp ? levels.compOutput() : levels.satOutput();
         next.stage = selected;
         for (size_t i = 0; i < next.input.size(); ++i)

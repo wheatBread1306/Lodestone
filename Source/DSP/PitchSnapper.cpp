@@ -7,7 +7,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace KeySnap
+namespace Lodestone
 {
     namespace
     {

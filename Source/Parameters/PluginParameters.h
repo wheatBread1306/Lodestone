@@ -117,7 +117,7 @@ namespace Parameters
 
         juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-        // Saved by index: append only. Matches KeySnap::TargetMode and KeySnap::Scale.
+        // Saved by index: append only. Matches Lodestone::TargetMode and Lodestone::Scale.
         layout.add(std::make_unique<Choice>(pid(MODE_ID), "Mode", juce::StringArray{"Key", "MIDI"}, 0));
         layout.add(std::make_unique<Choice>(
             pid(ROOT_ID), "Root",
@@ -144,12 +144,12 @@ namespace Parameters
 
         layout.add(std::make_unique<Bool>(pid(SAT_ON_ID), "Saturator", false));
         layout.add(makeFloat({SAT_DRIVE_ID, "Drive", linearRange(0.0f, 48.0f), 0.0f, "dB"}));
-        // KeySnap::SaturatorShape order
+        // Lodestone::SaturatorShape order
         layout.add(std::make_unique<Choice>(pid(SAT_SHAPE_ID), "Shape",
                                             juce::StringArray{"Soft", "Tanh", "Hard", "Linear", "Sine"}, 0));
         layout.add(makeFloat({SAT_LEVEL_ID, "Level", linearRange(-48.0f, 0.0f), 0.0f, "dB"}));
 
-        // KeySnap::Delta order
+        // Lodestone::Delta order
         layout.add(std::make_unique<Choice>(pid(DELTA_ID), "Delta", juce::StringArray{"Off", "Gate", "Comp", "Sat"}, 0));
         layout.add(makeFloat({MIX_ID, "Mix", linearRange(0.0f, 100.0f), 100.0f, "%"}));
         layout.add(makeFloat({OUTPUT_ID, "Output", linearRange(-24.0f, 12.0f), 0.0f, "dB"}));

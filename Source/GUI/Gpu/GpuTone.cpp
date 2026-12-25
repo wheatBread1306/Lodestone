@@ -21,7 +21,7 @@ namespace Gpu
             float difference;
             std::array<float, 3> padding;
             std::array<std::array<float, 4>, numColours> colours;
-            std::array<std::array<float, 2>, KeySnap::Contour::maxPoints> points;
+            std::array<std::array<float, 2>, Lodestone::Contour::maxPoints> points;
             std::array<Gui::ToneState::Levels, 3> levels;
         };
 
@@ -56,7 +56,7 @@ namespace Gpu
         const auto width = static_cast<float>(job.area.getWidth()), height = static_cast<float>(job.area.getHeight());
         const float scale = state.uiScale * job.scale;
 
-        const bool gate = state.stage == KeySnap::Stage::gate, sat = state.stage == KeySnap::Stage::sat;
+        const bool gate = state.stage == Lodestone::Stage::gate, sat = state.stage == Lodestone::Stage::sat;
         const auto lane = ToneScale::laneOf(state.stage);
 
         ParamsData p{};

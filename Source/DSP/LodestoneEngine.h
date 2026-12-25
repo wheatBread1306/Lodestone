@@ -12,10 +12,10 @@
 #include <array>
 #include <atomic>
 
-namespace KeySnap
+namespace Lodestone
 {
     // Whole signal path, JUCE-free. Too large for the stack.
-    class KeySnapEngine final
+    class LodestoneEngine final
     {
     public:
         struct Settings final

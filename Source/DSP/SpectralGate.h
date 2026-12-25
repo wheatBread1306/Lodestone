@@ -2,7 +2,7 @@
 
 #include "SpectralTypes.h"
 
-namespace KeySnap
+namespace Lodestone
 {
     // Mutes bins below the threshold, 20 ms smoothing. One channel.
     class SpectralGate final

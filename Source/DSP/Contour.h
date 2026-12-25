@@ -3,7 +3,7 @@
 #include <array>
 #include <cstddef>
 
-namespace KeySnap
+namespace Lodestone
 {
     // Offset in dB, piecewise linear over log frequency
     struct Contour final

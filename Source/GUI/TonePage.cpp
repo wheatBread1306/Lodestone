@@ -6,7 +6,7 @@
 
 namespace Gui
 {
-    using KeySnap::Stage;
+    using Lodestone::Stage;
 
     namespace
     {
@@ -20,7 +20,7 @@ namespace Gui
             return {columnEdges[i][0], columnTop, columnEdges[i][1] - columnEdges[i][0], 508.0f - columnTop};
         }
 
-        [[nodiscard]] juce::RangedAudioParameter& get(KeySnapAudioProcessor& p, const char* id) { return *p.apvts.getParameter(id); }
+        [[nodiscard]] juce::RangedAudioParameter& get(LodestoneAudioProcessor& p, const char* id) { return *p.apvts.getParameter(id); }
     }
 
     RangeBar::RangeBar(juce::RangedAudioParameter& low, juce::RangedAudioParameter& high)
@@ -118,7 +118,7 @@ namespace Gui
         dragged = -1;
     }
 
-    TonePage::TonePage(KeySnapAudioProcessor& p)
+    TonePage::TonePage(LodestoneAudioProcessor& p)
         : graph(p),
           range(get(p, Parameters::RANGE_LOW_ID), get(p, Parameters::RANGE_HIGH_ID)),
           gateThreshold(get(p, Parameters::GATE_THRESHOLD_ID), "Threshold"),

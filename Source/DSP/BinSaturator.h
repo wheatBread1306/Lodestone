@@ -2,7 +2,7 @@
 
 #include "SpectralTypes.h"
 
-namespace KeySnap
+namespace Lodestone
 {
     // Order is saved in parameters: append only
     enum class SaturatorShape { soft, tanh, hard, linear, sine };

@@ -1,5 +1,5 @@
 // C API for driving the DSP from Python (ctypes)
-#include "DSP/KeySnapEngine.h"
+#include "DSP/LodestoneEngine.h"
 #include "GUI/PeakTracker.h"
 #include "GUI/ToneLevels.h"
 #include "Util/FiniteCheck.h"
@@ -9,14 +9,14 @@
 #include <memory>
 
 #if defined(_WIN32)
-#define KEYSNAP_API extern "C" __declspec(dllexport)
+#define LODESTONE_API extern "C" __declspec(dllexport)
 #else
-#define KEYSNAP_API extern "C" __attribute__((visibility("default")))
+#define LODESTONE_API extern "C" __attribute__((visibility("default")))
 #endif
 
-using namespace KeySnap;
+using namespace Lodestone;
 
-// Matches the ctypes.Structure in keysnap.py
+// Matches the ctypes.Structure in lodestone.py
 struct ApiSettings final
 {
     int mode, root, scale;
@@ -30,22 +30,22 @@ struct ApiSettings final
     int delta;
 };
 
-KEYSNAP_API KeySnapEngine* ks_create(const double sampleRate, const int numChannels)
+LODESTONE_API LodestoneEngine* ks_create(const double sampleRate, const int numChannels)
 {
-    auto engine = std::make_unique<KeySnapEngine>();
+    auto engine = std::make_unique<LodestoneEngine>();
     engine->prepare(sampleRate, numChannels);
     return engine.release();
 }
 
-KEYSNAP_API void ks_destroy(KeySnapEngine* e) { delete e; }
-KEYSNAP_API int ks_latency(const KeySnapEngine* e) { return e->fftLayout().latency(); }
-KEYSNAP_API void ks_flush(KeySnapEngine* e) { e->flush(); }
-KEYSNAP_API void ks_reset(KeySnapEngine* e) { e->reset(); }
-KEYSNAP_API void ks_note_on(KeySnapEngine* e, const int note) { e->notes().noteOn(note); }
-KEYSNAP_API void ks_note_off(KeySnapEngine* e, const int note) { e->notes().noteOff(note); }
-KEYSNAP_API int ks_held_mask(const KeySnapEngine* e) { return e->heldMask(); }
+LODESTONE_API void ks_destroy(LodestoneEngine* e) { delete e; }
+LODESTONE_API int ks_latency(const LodestoneEngine* e) { return e->fftLayout().latency(); }
+LODESTONE_API void ks_flush(LodestoneEngine* e) { e->flush(); }
+LODESTONE_API void ks_reset(LodestoneEngine* e) { e->reset(); }
+LODESTONE_API void ks_note_on(LodestoneEngine* e, const int note) { e->notes().noteOn(note); }
+LODESTONE_API void ks_note_off(LodestoneEngine* e, const int note) { e->notes().noteOff(note); }
+LODESTONE_API int ks_held_mask(const LodestoneEngine* e) { return e->heldMask(); }
 
-KEYSNAP_API void ks_settings(KeySnapEngine* e, const ApiSettings* s)
+LODESTONE_API void ks_settings(LodestoneEngine* e, const ApiSettings* s)
 {
     e->setSettings({
         .mode = static_cast<TargetMode>(s->mode),
@@ -68,7 +68,7 @@ KEYSNAP_API void ks_settings(KeySnapEngine* e, const ApiSettings* s)
 }
 
 // counts: points per stage. points: maxPoints (position, dB) pairs per stage.
-KEYSNAP_API void ks_contours(KeySnapEngine* e, const int* counts, const float* points)
+LODESTONE_API void ks_contours(LodestoneEngine* e, const int* counts, const float* points)
 {
     Contours contours;
     for (auto& contour : contours)
@@ -83,16 +83,16 @@ KEYSNAP_API void ks_contours(KeySnapEngine* e, const int* counts, const float* p
     e->setContours(contours);
 }
 
-KEYSNAP_API void ks_process(KeySnapEngine* e, float* left, float* right, const float* scLeft, const float* scRight,
+LODESTONE_API void ks_process(LodestoneEngine* e, float* left, float* right, const float* scLeft, const float* scRight,
                             const int numSamples)
 {
     e->process({.main = {left, right}, .sidechain = {scLeft, scRight}, .numSamples = numSamples});
 }
 
-KEYSNAP_API void ks_feed_active(KeySnapEngine* e, const int active) { e->feed().setActive(active != 0); }
+LODESTONE_API void ks_feed_active(LodestoneEngine* e, const int active) { e->feed().setActive(active != 0); }
 
 // which: 0 input, 1 output, 2 comp input, 3 gate gain, 4 comp gain. Returns the count written.
-KEYSNAP_API int ks_feed_read(KeySnapEngine* e, const int which, float* dest)
+LODESTONE_API int ks_feed_read(LodestoneEngine* e, const int which, float* dest)
 {
     static_cast<void>(e->feed().pull());
     const auto& f = e->feed().readBuffer();
@@ -112,7 +112,7 @@ KEYSNAP_API int ks_feed_read(KeySnapEngine* e, const int which, float* dest)
 }
 
 // Runs PeakTracker for 1 s on the last frame. Writes (note, correction, moved, dB), returns the count.
-KEYSNAP_API int ks_track_peaks(KeySnapEngine* e, const int mask, const float amount, const float lowHz, const float highHz, float* dest)
+LODESTONE_API int ks_track_peaks(LodestoneEngine* e, const int mask, const float amount, const float lowHz, const float highHz, float* dest)
 {
     static_cast<void>(e->feed().pull());
     Gui::PeakTracker tracker;
@@ -128,7 +128,7 @@ KEYSNAP_API int ks_track_peaks(KeySnapEngine* e, const int mask, const float amo
 }
 
 // Runs ToneLevels for 1 s on the last frame. 240 values each: input, gated, comp in, comp out, sat out, reduction, delta.
-KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, float* dest)
+LODESTONE_API void ks_tone_levels(LodestoneEngine* e, float* dest)
 {
     static_cast<void>(e->feed().pull());
     Gui::ToneLevels levels;
@@ -141,22 +141,22 @@ KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, float* dest)
         dest = std::copy(v->begin(), v->end(), dest);
 }
 
-KEYSNAP_API int ks_scale_mask(const int root, const int scale)
+LODESTONE_API int ks_scale_mask(const int root, const int scale)
 {
     return NoteTarget::scaleMask(root, static_cast<Scale>(scale));
 }
 
-KEYSNAP_API float ks_correction(const float note, const int mask)
+LODESTONE_API float ks_correction(const float note, const int mask)
 {
     return NoteTarget::correction(note, static_cast<NoteMask>(mask));
 }
 
-KEYSNAP_API int ks_has_non_finite(const float* samples, const int numSamples)
+LODESTONE_API int ks_has_non_finite(const float* samples, const int numSamples)
 {
     return FiniteCheck::hasNonFinite(samples, numSamples) ? 1 : 0;
 }
 
-KEYSNAP_API void ks_fft(float* re, float* im, const int order, const int inverse)
+LODESTONE_API void ks_fft(float* re, float* im, const int order, const int inverse)
 {
     const auto fft = std::make_unique<Fft>();
     const auto buffer = std::make_unique<Fft::Buffer>();

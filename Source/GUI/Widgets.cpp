@@ -292,7 +292,7 @@ namespace Gui
             const float thickness = 1.7f * scale, pixel = 1.0f / g.getInternalContext().getPhysicalPixelScaleFactor();
             const auto heightAt = [&](const float x)
             {
-                const float v = KeySnap::BinSaturator::shape(4.0f * x / plot.getWidth(), static_cast<KeySnap::SaturatorShape>(i));
+                const float v = Lodestone::BinSaturator::shape(4.0f * x / plot.getWidth(), static_cast<Lodestone::SaturatorShape>(i));
                 return plot.getCentreY() - v * plot.getHeight() * 0.5f;
             };
             g.setColour(chosen ? Colours::onLight : Colours::textDim);

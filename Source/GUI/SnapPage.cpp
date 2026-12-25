@@ -13,9 +13,9 @@ namespace Gui
         constexpr unsigned blackKeys = 0b0101'0100'1010;
 
         [[nodiscard]] constexpr bool isBlack(const int note) noexcept { return ((blackKeys >> note) & 1u) != 0; }
-        [[nodiscard]] constexpr bool hasNote(const KeySnap::NoteMask mask, const int note) noexcept { return ((mask >> note) & 1) != 0; }
+        [[nodiscard]] constexpr bool hasNote(const Lodestone::NoteMask mask, const int note) noexcept { return ((mask >> note) & 1) != 0; }
 
-        [[nodiscard]] juce::AudioParameterChoice& choice(KeySnapAudioProcessor& p, const char* id)
+        [[nodiscard]] juce::AudioParameterChoice& choice(LodestoneAudioProcessor& p, const char* id)
         {
             return *static_cast<juce::AudioParameterChoice*>(p.apvts.getParameter(id));
         }
@@ -28,7 +28,7 @@ namespace Gui
         }
     }
 
-    LaneView::LaneView(KeySnapAudioProcessor& p)
+    LaneView::LaneView(LodestoneAudioProcessor& p)
         : processor(p),
           amount(*p.apvts.getRawParameterValue(Parameters::AMOUNT_ID)),
           rangeLow(*p.apvts.getRawParameterValue(Parameters::RANGE_LOW_ID)),
@@ -114,7 +114,7 @@ namespace Gui
             });
     }
 
-    PianoKeys::PianoKeys(KeySnapAudioProcessor& p)
+    PianoKeys::PianoKeys(LodestoneAudioProcessor& p)
         : processor(p), mask(p.targetMask()),
           rootAttachment(choice(p, Parameters::ROOT_ID), [this](const float v) { root = static_cast<int>(v + 0.5f); repaint(); }),
           modeAttachment(choice(p, Parameters::MODE_ID), [this](const float v) { midi = v > 0.5f; repaint(); })
@@ -185,7 +185,7 @@ namespace Gui
             rootAttachment.setValueAsCompleteGesture(static_cast<float>(note));
     }
 
-    KeyTitle::KeyTitle(KeySnapAudioProcessor& p)
+    KeyTitle::KeyTitle(LodestoneAudioProcessor& p)
         : processor(p), rootChoice(choice(p, Parameters::ROOT_ID)), scaleChoice(choice(p, Parameters::SCALE_ID)),
           rootAttachment(rootChoice, [this](const float v) { root = static_cast<int>(v + 0.5f); repaint(); }),
           scaleAttachment(scaleChoice, [this](const float v) { scaleIndex = static_cast<int>(v + 0.5f); repaint(); }),
@@ -199,7 +199,7 @@ namespace Gui
 
     void KeyTitle::timerCallback()
     {
-        const auto current = midi ? processor.targetMask() : KeySnap::NoteMask{0};
+        const auto current = midi ? processor.targetMask() : Lodestone::NoteMask{0};
         if (std::exchange(held, current) != current)
             repaint();
     }
@@ -280,7 +280,7 @@ namespace Gui
         });
     }
 
-    SnapPage::SnapPage(KeySnapAudioProcessor& p)
+    SnapPage::SnapPage(LodestoneAudioProcessor& p)
         : title(p), mode(choice(p, Parameters::MODE_ID)), lanes(p), keys(p), amount(*p.apvts.getParameter(Parameters::AMOUNT_ID), "Amount")
     {
         setOpaque(true);

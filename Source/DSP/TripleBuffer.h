@@ -4,7 +4,7 @@
 #include <atomic>
 #include <cstddef>
 
-namespace KeySnap
+namespace Lodestone
 {
     // Latest value from one writer to one reader, wait-free
     template <typename T>

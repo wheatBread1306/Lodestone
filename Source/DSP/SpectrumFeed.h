@@ -5,7 +5,7 @@
 
 #include <atomic>
 
-namespace KeySnap
+namespace Lodestone
 {
     // One frame for the GUI. Power per bin, louder of left and right.
     struct SpectrumFrame final

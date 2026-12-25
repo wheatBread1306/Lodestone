@@ -18,7 +18,7 @@ namespace Gui
     public:
         struct Settings final
         {
-            KeySnap::NoteMask mask = 0;
+            Lodestone::NoteMask mask = 0;
             float amount = 1.0f;                        // 0..1
             float lowHz = 20.0f, highHz = 20000.0f;     // low <= high
         };
@@ -39,7 +39,7 @@ namespace Gui
         static constexpr int maxTracks = 48;
         static constexpr float floorDb = -72.0f;
 
-        void observe(const KeySnap::SpectrumFrame& frame);      // once per new frame
+        void observe(const Lodestone::SpectrumFrame& frame);      // once per new frame
         void advance(float seconds, const Settings& settings);  // once per repaint
 
         [[nodiscard]] std::span<const Track> tracks() const noexcept { return active; }
@@ -50,7 +50,7 @@ namespace Gui
             float note, decibels;
         };
 
-        void findPeaks(const KeySnap::SpectrumFrame& frame);
+        void findPeaks(const Lodestone::SpectrumFrame& frame);
 
         std::vector<Peak> peaks;
         std::vector<Track> active;

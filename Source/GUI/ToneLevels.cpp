@@ -14,12 +14,12 @@ namespace Gui
         }
     }
 
-    void ToneLevels::observe(const KeySnap::SpectrumFrame& frame)
+    void ToneLevels::observe(const Lodestone::SpectrumFrame& frame)
     {
         sinceFrame = 0.0f;
         const int count = frame.layout.bins();
         bins.resize(static_cast<size_t>(count));
-        const auto power = [&](const KeySnap::BinArray& source, Track& track)
+        const auto power = [&](const Lodestone::BinArray& source, Track& track)
         {
             toDecibels(source.data(), bins.data(), 3.0103f, 1.0e-14f, count);
             spread(frame.layout, track.goal);
@@ -30,7 +30,7 @@ namespace Gui
         power(frame.compOutput, compOutputTrack);
         power(frame.satOutput, satOutputTrack);
         currentDelta = frame.delta;
-        if (currentDelta != KeySnap::Delta::off)
+        if (currentDelta != Lodestone::Delta::off)
             power(frame.deltaOutput, deltaTrack);
         else
             deltaTrack.goal.fill(deltaTrack.rest);
@@ -39,7 +39,7 @@ namespace Gui
         spread(frame.layout, reductionTrack.goal);
     }
 
-    void ToneLevels::spread(const KeySnap::FftLayout& layout, ToneState::Levels& dest) const
+    void ToneLevels::spread(const Lodestone::FftLayout& layout, ToneState::Levels& dest) const
     {
         const int count = layout.bins();
         const float* const __restrict db = bins.data();

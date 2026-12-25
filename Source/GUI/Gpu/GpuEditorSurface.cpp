@@ -32,7 +32,7 @@ namespace Gpu
 
     bool EditorSurface::isEnabled()
     {
-        const auto value = juce::SystemStats::getEnvironmentVariable("KEYSNAP_GPU", {});
+        const auto value = juce::SystemStats::getEnvironmentVariable("LODESTONE_GPU", {});
         if (value.isNotEmpty())
             return value.getIntValue() != 0;
        #if JUCE_WINDOWS

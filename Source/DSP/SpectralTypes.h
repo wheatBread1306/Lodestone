@@ -3,7 +3,7 @@
 #include <array>
 #include <cstddef>
 
-namespace KeySnap
+namespace Lodestone
 {
     inline constexpr int minFftOrder = 12;                      // 4096
     inline constexpr int maxFftOrder = 14;                      // 16384

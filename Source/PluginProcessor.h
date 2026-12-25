@@ -2,13 +2,13 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include "DSP/KeySnapEngine.h"
+#include "DSP/LodestoneEngine.h"
 #include "Parameters/PluginParameters.h"
 
-class KeySnapAudioProcessor final : public juce::AudioProcessor
+class LodestoneAudioProcessor final : public juce::AudioProcessor
 {
 public:
-    KeySnapAudioProcessor();
+    LodestoneAudioProcessor();
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -36,15 +36,15 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
-    [[nodiscard]] KeySnap::SpectrumFeed& spectrumFeed() noexcept { return engine.feed(); }
-    [[nodiscard]] KeySnap::NoteMask targetMask() const noexcept;
+    [[nodiscard]] Lodestone::SpectrumFeed& spectrumFeed() noexcept { return engine.feed(); }
+    [[nodiscard]] Lodestone::NoteMask targetMask() const noexcept;
 
     // Saved with the state. Not for the audio thread.
-    [[nodiscard]] KeySnap::Contours getContours() const;
-    std::uint32_t setContour(KeySnap::Stage stage, const KeySnap::Contour& contour);    // returns the new version
+    [[nodiscard]] Lodestone::Contours getContours() const;
+    std::uint32_t setContour(Lodestone::Stage stage, const Lodestone::Contour& contour);    // returns the new version
     [[nodiscard]] std::uint32_t contourVersion() const noexcept { return version.load(std::memory_order_acquire); }
 
-    juce::AudioProcessorValueTreeState apvts{*this, nullptr, "KeySnap", Parameters::createParameterLayout()};
+    juce::AudioProcessorValueTreeState apvts{*this, nullptr, "Lodestone", Parameters::createParameterLayout()};
 
 protected:
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
@@ -59,18 +59,18 @@ private:
                                  &compMakeup, &satOn, &satDrive, &satShape, &satLevel, &delta, &mix, &output;
     };
 
-    [[nodiscard]] KeySnap::KeySnapEngine::Settings readSettings() const noexcept;
+    [[nodiscard]] Lodestone::LodestoneEngine::Settings readSettings() const noexcept;
     void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void handleMidi(const juce::MidiMessage& message) noexcept;
     std::uint32_t publishContours();
 
     RawParameters raw{apvts};
-    KeySnap::KeySnapEngine engine;
+    Lodestone::LodestoneEngine engine;
 
     // State can be restored off the message thread. The audio thread never takes this lock.
     juce::CriticalSection contourLock;
-    KeySnap::Contours contours{};
+    Lodestone::Contours contours{};
     std::atomic<std::uint32_t> version{0};
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeySnapAudioProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LodestoneAudioProcessor)
 };

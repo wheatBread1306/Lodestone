@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-KeySnapAudioProcessorEditor::Look::Look()
+LodestoneAudioProcessorEditor::Look::Look()
 {
     setColour(juce::PopupMenu::backgroundColourId, Gui::Colours::track);
     setColour(juce::PopupMenu::textColourId, Gui::Colours::text);
@@ -10,7 +10,7 @@ KeySnapAudioProcessorEditor::Look::Look()
     setColour(juce::PopupMenu::highlightedTextColourId, Gui::Colours::text);
 }
 
-void KeySnapAudioProcessorEditor::Look::drawCornerResizer(juce::Graphics& g, const int w, const int h, bool, bool)
+void LodestoneAudioProcessorEditor::Look::drawCornerResizer(juce::Graphics& g, const int w, const int h, bool, bool)
 {
     const int step = std::max(1, w / 6);
     g.setColour(Gui::Colours::textDim);
@@ -18,7 +18,7 @@ void KeySnapAudioProcessorEditor::Look::drawCornerResizer(juce::Graphics& g, con
         g.fillRect(w - i * step, h - (4 - i) * step, std::max(1, step / 2), (4 - i) * step - step / 2);
 }
 
-void KeySnapAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool, bool,
+void LodestoneAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool, bool,
                                                           const bool isHighlighted, const bool isTicked, bool,
                                                           const juce::String& text, const juce::String&,
                                                           const juce::Drawable*, const juce::Colour*)
@@ -39,7 +39,7 @@ void KeySnapAudioProcessorEditor::Look::drawPopupMenuItem(juce::Graphics& g, con
     g.drawText(text, r, juce::Justification::centredLeft, false);
 }
 
-void KeySnapAudioProcessorEditor::Look::drawPopupMenuUpDownArrow(juce::Graphics& g, const int width, const int height,
+void LodestoneAudioProcessorEditor::Look::drawPopupMenuUpDownArrow(juce::Graphics& g, const int width, const int height,
                                                                  const bool isScrollUpArrow)
 {
     g.fillAll(findColour(juce::PopupMenu::backgroundColourId));
@@ -53,7 +53,7 @@ void KeySnapAudioProcessorEditor::Look::drawPopupMenuUpDownArrow(juce::Graphics&
     }
 }
 
-KeySnapAudioProcessorEditor::KeySnapAudioProcessorEditor(KeySnapAudioProcessor& p)
+LodestoneAudioProcessorEditor::LodestoneAudioProcessorEditor(LodestoneAudioProcessor& p)
     : AudioProcessorEditor(p),
       plugin(p),
       mix(*p.apvts.getParameter(Parameters::MIX_ID), "Mix"),
@@ -84,7 +84,7 @@ KeySnapAudioProcessorEditor::KeySnapAudioProcessorEditor(KeySnapAudioProcessor& 
     startTimerHz(2);
 }
 
-KeySnapAudioProcessorEditor::~KeySnapAudioProcessorEditor()
+LodestoneAudioProcessorEditor::~LodestoneAudioProcessorEditor()
 {
     stopTimer();
     plugin.spectrumFeed().setActive(false);
@@ -92,17 +92,17 @@ KeySnapAudioProcessorEditor::~KeySnapAudioProcessorEditor()
     setLookAndFeel(nullptr);
 }
 
-void KeySnapAudioProcessorEditor::updateActive() { plugin.spectrumFeed().setActive(isShowing()); }
+void LodestoneAudioProcessorEditor::updateActive() { plugin.spectrumFeed().setActive(isShowing()); }
 
-void KeySnapAudioProcessorEditor::paint(juce::Graphics& g)
+void LodestoneAudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(Gui::Colours::background);
     g.setColour(Gui::Colours::text);
     g.setFont(Gui::font(14.0f, scale));
-    g.drawText("KeySnap", Gui::scaled({44.0f, 12.0f, 90.0f, 27.0f}, scale), juce::Justification::centredLeft, false);
+    g.drawText("Lodestone", Gui::scaled({44.0f, 12.0f, 90.0f, 27.0f}, scale), juce::Justification::centredLeft, false);
 }
 
-void KeySnapAudioProcessorEditor::resized()
+void LodestoneAudioProcessorEditor::resized()
 {
     scale = static_cast<float>(getWidth()) / static_cast<float>(Gui::baseWidth);
     const auto place = [this](auto& component, const juce::Rectangle<float> r)

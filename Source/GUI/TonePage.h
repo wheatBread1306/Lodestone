@@ -36,14 +36,14 @@ namespace Gui
     class TonePage final : public juce::Component
     {
     public:
-        explicit TonePage(KeySnapAudioProcessor& p);
+        explicit TonePage(LodestoneAudioProcessor& p);
         void paint(juce::Graphics& g) override;
         void resized() override;
         void mouseMove(const juce::MouseEvent& e) override;
         void mouseDown(const juce::MouseEvent& e) override;
 
     private:
-        void selected(KeySnap::Stage stage);
+        void selected(Lodestone::Stage stage);
         [[nodiscard]] int columnAt(juce::Point<int> position) const;    // -1 if none
 
         ToneView graph;
@@ -51,7 +51,7 @@ namespace Gui
         StackedValue gateThreshold, compThreshold, compRatio, compAttack, compRelease, compMakeup, satDrive, satLevel;
         Switch gateOn, compOn, compSidechain, satOn, gateDelta, compDelta, satDelta;
         ShapeChooser satShape;
-        KeySnap::Stage current = KeySnap::Stage::comp;
+        Lodestone::Stage current = Lodestone::Stage::comp;
         float scale = 1.0f;
     };
 }

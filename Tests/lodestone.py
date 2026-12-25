@@ -1,4 +1,4 @@
-"""ctypes wrapper for KeySnapDsp.dll (Tests/DspApi.cpp)."""
+"""ctypes wrapper for LodestoneDsp.dll (Tests/DspApi.cpp)."""
 import ctypes as ct
 import os
 import pathlib
@@ -6,7 +6,7 @@ import pathlib
 import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DLL = pathlib.Path(os.environ.get("KEYSNAP_DLL", ROOT / "cmake-build-presto-clang-release-dsp/KeySnapDsp.dll"))
+DLL = pathlib.Path(os.environ.get("LODESTONE_DLL", ROOT / "cmake-build-presto-clang-release-dsp/LodestoneDsp.dll"))
 
 FP = ct.POINTER(ct.c_float)
 KEY, MIDI = 0, 1

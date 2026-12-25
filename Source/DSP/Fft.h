@@ -2,7 +2,7 @@
 
 #include "SpectralTypes.h"
 
-namespace KeySnap
+namespace Lodestone
 {
     /**
      * Complex FFT, 4096 / 8192 / 16384 points. Radix-4 Stockham, plus one radix-2 stage for 8192.

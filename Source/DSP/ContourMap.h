@@ -3,7 +3,7 @@
 #include "Contour.h"
 #include "SpectralTypes.h"
 
-namespace KeySnap
+namespace Lodestone
 {
     // Per-bin thresholds and drive from the contours. Recomputes only what changed.
     class ContourMap final

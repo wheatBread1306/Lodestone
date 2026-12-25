@@ -6,13 +6,13 @@
 
 namespace
 {
-    // KeySnap::Stage order
-    constexpr std::array<const char*, static_cast<size_t>(KeySnap::numStages)> contourProperties{
+    // Lodestone::Stage order
+    constexpr std::array<const char*, static_cast<size_t>(Lodestone::numStages)> contourProperties{
         "gateContour", "compContour", "satContour"
     };
 
     // "position:dB;position:dB;..."
-    [[nodiscard]] juce::String toText(const KeySnap::Contour& contour)
+    [[nodiscard]] juce::String toText(const Lodestone::Contour& contour)
     {
         juce::StringArray items;
         for (int i = 0; i < contour.count; ++i)
@@ -24,9 +24,9 @@ namespace
     }
 
     // Clamps bad values. Flat if there are fewer than two points.
-    [[nodiscard]] KeySnap::Contour fromText(const juce::String& text, const KeySnap::Stage stage)
+    [[nodiscard]] Lodestone::Contour fromText(const juce::String& text, const Lodestone::Stage stage)
     {
-        using KeySnap::Contour;
+        using Lodestone::Contour;
         const auto read = [](const juce::String& s, const float low, const float high)
         {
             return std::clamp(Parameters::parseFloat(s), low, high);
@@ -37,7 +37,7 @@ namespace
 
         Contour contour;
         contour.count = std::min(items.size(), Contour::maxPoints);
-        const float limit = KeySnap::contourLimit(stage);
+        const float limit = Lodestone::contourLimit(stage);
         float previous = 0.0f;
         for (int i = 0; i < contour.count; ++i)
         {
@@ -53,7 +53,7 @@ namespace
     }
 }
 
-KeySnapAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorValueTreeState& s)
+LodestoneAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorValueTreeState& s)
     : mode(*s.getRawParameterValue(Parameters::MODE_ID)),
       root(*s.getRawParameterValue(Parameters::ROOT_ID)),
       scale(*s.getRawParameterValue(Parameters::SCALE_ID)),
@@ -79,7 +79,7 @@ KeySnapAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorVa
 {
 }
 
-KeySnapAudioProcessor::KeySnapAudioProcessor()
+LodestoneAudioProcessor::LodestoneAudioProcessor()
     : AudioProcessor(BusesProperties()
                      .withInput("Input", juce::AudioChannelSet::stereo(), true)
                      .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)
@@ -87,7 +87,7 @@ KeySnapAudioProcessor::KeySnapAudioProcessor()
 {
 }
 
-bool KeySnapAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+bool LodestoneAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
     const auto mono = juce::AudioChannelSet::mono();
     const auto stereo = juce::AudioChannelSet::stereo();
@@ -100,43 +100,43 @@ bool KeySnapAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) c
     return sidechain.isDisabled() || sidechain == mono || sidechain == stereo;
 }
 
-double KeySnapAudioProcessor::getTailLengthSeconds() const
+double LodestoneAudioProcessor::getTailLengthSeconds() const
 {
     const double rate = getSampleRate();
-    return rate > 0.0 ? KeySnap::FftLayout::forSampleRate(rate).latency() / rate : 0.0;
+    return rate > 0.0 ? Lodestone::FftLayout::forSampleRate(rate).latency() / rate : 0.0;
 }
 
-void KeySnapAudioProcessor::prepareToPlay(const double sampleRate, int)
+void LodestoneAudioProcessor::prepareToPlay(const double sampleRate, int)
 {
     engine.setSettings(readSettings());
     engine.prepare(sampleRate, getMainBusNumInputChannels());
     setLatencySamples(engine.fftLayout().latency());
 }
 
-void KeySnapAudioProcessor::reset()
+void LodestoneAudioProcessor::reset()
 {
     engine.reset();
 }
 
-KeySnap::KeySnapEngine::Settings KeySnapAudioProcessor::readSettings() const noexcept
+Lodestone::LodestoneEngine::Settings LodestoneAudioProcessor::readSettings() const noexcept
 {
     const auto value = [](const std::atomic<float>& p) { return p.load(std::memory_order_relaxed); };
     const auto index = [value](const std::atomic<float>& p) { return static_cast<int>(value(p)); };
     const auto isOn = [value](const std::atomic<float>& p) { return value(p) > 0.5f; };
 
     // Ignore Delta for a stage that is off
-    auto delta = static_cast<KeySnap::Delta>(index(raw.delta));
-    if ((delta == KeySnap::Delta::gate && !isOn(raw.gateOn)) || (delta == KeySnap::Delta::comp && !isOn(raw.compOn))
-        || (delta == KeySnap::Delta::sat && !isOn(raw.satOn)))
-        delta = KeySnap::Delta::off;
+    auto delta = static_cast<Lodestone::Delta>(index(raw.delta));
+    if ((delta == Lodestone::Delta::gate && !isOn(raw.gateOn)) || (delta == Lodestone::Delta::comp && !isOn(raw.compOn))
+        || (delta == Lodestone::Delta::sat && !isOn(raw.satOn)))
+        delta = Lodestone::Delta::off;
 
     return {
-        .mode = static_cast<KeySnap::TargetMode>(index(raw.mode)),
-        .keyMask = KeySnap::NoteTarget::scaleMask(index(raw.root), static_cast<KeySnap::Scale>(index(raw.scale))),
+        .mode = static_cast<Lodestone::TargetMode>(index(raw.mode)),
+        .keyMask = Lodestone::NoteTarget::scaleMask(index(raw.root), static_cast<Lodestone::Scale>(index(raw.scale))),
         .amount = value(raw.amount) * 0.01f,
         .lowHz = value(raw.rangeLow),
         .highHz = value(raw.rangeHigh),
-        .gateDb = isOn(raw.gateOn) ? value(raw.gateThreshold) : KeySnap::SpectralGate::offDecibels,
+        .gateDb = isOn(raw.gateOn) ? value(raw.gateThreshold) : Lodestone::SpectralGate::offDecibels,
         .compOn = isOn(raw.compOn),
         .compSidechain = isOn(raw.compSidechain),
         .comp = {
@@ -148,7 +148,7 @@ KeySnap::KeySnapEngine::Settings KeySnapAudioProcessor::readSettings() const noe
         },
         .satOn = isOn(raw.satOn),
         .driveDb = value(raw.satDrive),
-        .satShape = static_cast<KeySnap::SaturatorShape>(index(raw.satShape)),
+        .satShape = static_cast<Lodestone::SaturatorShape>(index(raw.satShape)),
         .satLevelDb = value(raw.satLevel),
         .delta = delta,
         .mix = value(raw.mix) * 0.01f,
@@ -156,7 +156,7 @@ KeySnap::KeySnapEngine::Settings KeySnapAudioProcessor::readSettings() const noe
     };
 }
 
-void KeySnapAudioProcessor::handleMidi(const juce::MidiMessage& message) noexcept
+void LodestoneAudioProcessor::handleMidi(const juce::MidiMessage& message) noexcept
 {
     if (message.isNoteOn())
         engine.notes().noteOn(message.getNoteNumber());
@@ -166,30 +166,30 @@ void KeySnapAudioProcessor::handleMidi(const juce::MidiMessage& message) noexcep
         engine.notes().allNotesOff();
 }
 
-void KeySnapAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void LodestoneAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     engine.setSettings(readSettings());
     process(buffer, midi);
 }
 
 // Latency-matched dry signal. Rings and notes keep running so switching stays in sync.
-void KeySnapAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void LodestoneAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     auto settings = readSettings();
-    settings.delta = KeySnap::Delta::off;
+    settings.delta = Lodestone::Delta::off;
     settings.mix = 0.0f;
     settings.outputDb = 0.0f;
     engine.setSettings(settings);
     process(buffer, midi);
 }
 
-KeySnap::NoteMask KeySnapAudioProcessor::targetMask() const noexcept
+Lodestone::NoteMask LodestoneAudioProcessor::targetMask() const noexcept
 {
     const auto settings = readSettings();
-    return settings.mode == KeySnap::TargetMode::key ? settings.keyMask : engine.heldMask();
+    return settings.mode == Lodestone::TargetMode::key ? settings.keyMask : engine.heldMask();
 }
 
-void KeySnapAudioProcessor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept
+void LodestoneAudioProcessor::process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept
 {
     const juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
@@ -239,12 +239,12 @@ void KeySnapAudioProcessor::process(juce::AudioBuffer<float>& buffer, juce::Midi
     }
 }
 
-juce::AudioProcessorEditor* KeySnapAudioProcessor::createEditor()
+juce::AudioProcessorEditor* LodestoneAudioProcessor::createEditor()
 {
-    return new KeySnapAudioProcessorEditor(*this);
+    return new LodestoneAudioProcessorEditor(*this);
 }
 
-void KeySnapAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+void LodestoneAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     const auto current = getContours();
@@ -254,7 +254,7 @@ void KeySnapAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
         copyXmlToBinary(*xml, destData);
 }
 
-void KeySnapAudioProcessor::setStateInformation(const void* data, const int sizeInBytes)
+void LodestoneAudioProcessor::setStateInformation(const void* data, const int sizeInBytes)
 {
     const auto xml = getXmlFromBinary(data, sizeInBytes);
     if (xml == nullptr || !xml->hasTagName(apvts.state.getType()))
@@ -263,17 +263,17 @@ void KeySnapAudioProcessor::setStateInformation(const void* data, const int size
 
     const juce::ScopedLock lock(contourLock);
     for (size_t i = 0; i < contours.size(); ++i)
-        contours[i] = fromText(xml->getStringAttribute(contourProperties[i]), static_cast<KeySnap::Stage>(i));
+        contours[i] = fromText(xml->getStringAttribute(contourProperties[i]), static_cast<Lodestone::Stage>(i));
     publishContours();
 }
 
-KeySnap::Contours KeySnapAudioProcessor::getContours() const
+Lodestone::Contours LodestoneAudioProcessor::getContours() const
 {
     const juce::ScopedLock lock(contourLock);
     return contours;
 }
 
-std::uint32_t KeySnapAudioProcessor::setContour(const KeySnap::Stage stage, const KeySnap::Contour& contour)
+std::uint32_t LodestoneAudioProcessor::setContour(const Lodestone::Stage stage, const Lodestone::Contour& contour)
 {
     const juce::ScopedLock lock(contourLock);
     contours[static_cast<size_t>(stage)] = contour;
@@ -281,7 +281,7 @@ std::uint32_t KeySnapAudioProcessor::setContour(const KeySnap::Stage stage, cons
 }
 
 // Requires contourLock
-std::uint32_t KeySnapAudioProcessor::publishContours()
+std::uint32_t LodestoneAudioProcessor::publishContours()
 {
     engine.setContours(contours);
     return version.fetch_add(1, std::memory_order_acq_rel) + 1;
@@ -289,5 +289,5 @@ std::uint32_t KeySnapAudioProcessor::publishContours()
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new KeySnapAudioProcessor();
+    return new LodestoneAudioProcessor();
 }

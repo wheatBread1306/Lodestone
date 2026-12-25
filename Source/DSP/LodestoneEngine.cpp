@@ -1,11 +1,11 @@
-#include "KeySnapEngine.h"
+#include "LodestoneEngine.h"
 
 #include "../Util/ApproxMath.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace KeySnap
+namespace Lodestone
 {
     namespace
     {
@@ -70,7 +70,7 @@ namespace KeySnap
         }
     }
 
-    void KeySnapEngine::prepare(const double sampleRate, const int numChannels) noexcept
+    void LodestoneEngine::prepare(const double sampleRate, const int numChannels) noexcept
     {
         layout = FftLayout::forSampleRate(sampleRate);
         channels = static_cast<size_t>(std::clamp(numChannels, 1, maxChannels));
@@ -85,7 +85,7 @@ namespace KeySnap
         reset();
     }
 
-    void KeySnapEngine::flush() noexcept
+    void LodestoneEngine::flush() noexcept
     {
         stft.reset();
         for (size_t c = 0; c < channels; ++c)
@@ -98,7 +98,7 @@ namespace KeySnap
         compWasOn = false;
     }
 
-    void KeySnapEngine::reset() noexcept
+    void LodestoneEngine::reset() noexcept
     {
         flush();
         noteTarget.allNotesOff();
@@ -106,7 +106,7 @@ namespace KeySnap
         displayMask.store(0, std::memory_order_relaxed);
     }
 
-    BinRange KeySnapEngine::currentRange() const noexcept
+    BinRange LodestoneEngine::currentRange() const noexcept
     {
         const float low = std::min(settings.lowHz, settings.highHz) / layout.binHz;
         const float high = std::max(settings.lowHz, settings.highHz) / layout.binHz;
@@ -116,7 +116,7 @@ namespace KeySnap
         return {begin, end};
     }
 
-    StftFrame::Gains KeySnapEngine::targetGains() const noexcept
+    StftFrame::Gains LodestoneEngine::targetGains() const noexcept
     {
         const float output = ApproxMath::fastDecibelsToGain(settings.outputDb);
         if (settings.delta != Delta::off)
@@ -124,7 +124,7 @@ namespace KeySnap
         return {.wet = output * settings.mix, .dry = output * (1.0f - settings.mix)};
     }
 
-    void KeySnapEngine::updateGainGoal() noexcept
+    void LodestoneEngine::updateGainGoal() noexcept
     {
         const StftFrame::Gains target = targetGains();
         if (snapGains)
@@ -140,7 +140,7 @@ namespace KeySnap
         gainGoal = target;
     }
 
-    void KeySnapEngine::advanceGains(const int numSamples) noexcept
+    void LodestoneEngine::advanceGains(const int numSamples) noexcept
     {
         if (numSamples >= rampRemaining)
         {
@@ -154,7 +154,7 @@ namespace KeySnap
         rampRemaining -= numSamples;
     }
 
-    void KeySnapEngine::process(const Block& block) noexcept
+    void LodestoneEngine::process(const Block& block) noexcept
     {
         const bool sidechainConnected = block.sidechain[0] != nullptr;
         updateGainGoal();
@@ -182,7 +182,7 @@ namespace KeySnap
         displayMask.store(noteTarget.heldMask(), std::memory_order_relaxed);
     }
 
-    void KeySnapEngine::processFrame(const bool sidechainConnected) noexcept
+    void LodestoneEngine::processFrame(const bool sidechainConnected) noexcept
     {
         const int bins = layout.bins();
         const BinRange range = currentRange();

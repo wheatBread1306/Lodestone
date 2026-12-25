@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from keysnap import *
+from lodestone import *
 
 RATES = {44100: 4096, 48000: 4096, 88200: 8192, 96000: 8192, 176400: 16384, 192000: 16384}
 NULL_LIMIT = 1e-6       # agreed limit: do not loosen

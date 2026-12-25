@@ -3,7 +3,7 @@
 #include <array>
 #include <cstdint>
 
-namespace KeySnap
+namespace Lodestone
 {
     enum class TargetMode { key, midi };
     enum class Scale { major, minor, harmonicMinor, majorPentatonic, minorPentatonic, chromatic };

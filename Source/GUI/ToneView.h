@@ -37,12 +37,12 @@ namespace Gui
     class ToneView final : public juce::Component
     {
     public:
-        explicit ToneView(KeySnapAudioProcessor& p);
+        explicit ToneView(LodestoneAudioProcessor& p);
         ~ToneView() override { finishDrag(); }
 
         void setUiScale(const float newScale) noexcept { state.uiScale = newScale; }
-        void select(KeySnap::Stage stage);
-        std::function<void(KeySnap::Stage)> onSelect;
+        void select(Lodestone::Stage stage);
+        std::function<void(Lodestone::Stage)> onSelect;
 
         void paint(juce::Graphics& g) override;
         void mouseMove(const juce::MouseEvent& e) override;
@@ -56,8 +56,8 @@ namespace Gui
         void tick(float seconds);
         void refreshContours();
         void updateState();
-        [[nodiscard]] const KeySnap::Contour& contour() const noexcept { return state.line; }
-        void edit(const KeySnap::Contour& changed);
+        [[nodiscard]] const Lodestone::Contour& contour() const noexcept { return state.line; }
+        void edit(const Lodestone::Contour& changed);
         int addPoint(float position, float decibels);       // index, or -1
         void removePoint(int point);                        // end points are reset instead
         void finishDrag();
@@ -68,17 +68,17 @@ namespace Gui
         [[nodiscard]] float toPosition(float x) const { return std::clamp(x / static_cast<float>(std::max(getWidth(), 1)), 0.0f, 1.0f); }
         [[nodiscard]] float toDecibels(float y) const { return ToneScale::laneOf(state.stage).lineDecibelsAt(y / static_cast<float>(std::max(getHeight(), 1))); }
 
-        KeySnapAudioProcessor& processor;
+        LodestoneAudioProcessor& processor;
         const std::atomic<float> &rangeLow, &rangeHigh;
-        KeySnap::Contours contours;
-        KeySnap::Stage selected = KeySnap::Stage::comp;
+        Lodestone::Contours contours;
+        Lodestone::Stage selected = Lodestone::Stage::comp;
         ToneState state;
         ToneLevels levels;
         std::uint32_t version;
 
         int dragged = -1, hovered = -1;
         bool changed = false;                       // during this drag
-        KeySnap::Contour::Point dragStart{};
+        Lodestone::Contour::Point dragStart{};
         juce::Point<float> mouseStart;
 
         ToneImage fallback;

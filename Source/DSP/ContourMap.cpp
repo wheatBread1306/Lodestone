@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace KeySnap
+namespace Lodestone
 {
     void ContourMap::prepare(const FftLayout& layout) noexcept
     {

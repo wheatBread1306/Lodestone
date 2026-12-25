@@ -16,7 +16,7 @@ namespace Gui
     public:
         static constexpr float floorDb = -140.0f;
 
-        void observe(const KeySnap::SpectrumFrame& frame);
+        void observe(const Lodestone::SpectrumFrame& frame);
         void advance(float seconds);
 
         [[nodiscard]] const ToneState::Levels& input() const noexcept { return inputTrack.current; }
@@ -25,7 +25,7 @@ namespace Gui
         [[nodiscard]] const ToneState::Levels& compOutput() const noexcept { return compOutputTrack.current; }  // includes makeup
         [[nodiscard]] const ToneState::Levels& satOutput() const noexcept { return satOutputTrack.current; }    // includes level
         [[nodiscard]] const ToneState::Levels& deltaOutput() const noexcept { return deltaTrack.current; }
-        [[nodiscard]] KeySnap::Delta delta() const noexcept { return currentDelta; }
+        [[nodiscard]] Lodestone::Delta delta() const noexcept { return currentDelta; }
         [[nodiscard]] const ToneState::Levels& reduction() const noexcept { return reductionTrack.current; }    // >= 0
 
     private:
@@ -46,13 +46,13 @@ namespace Gui
         }
 
         // dB per bin -> evenly spaced points
-        void spread(const KeySnap::FftLayout& layout, ToneState::Levels& dest) const;
+        void spread(const Lodestone::FftLayout& layout, ToneState::Levels& dest) const;
 
         std::vector<float> bins;
         Track inputTrack{floorDb, 0.03f, 0.3f}, keptTrack{floorDb, 0.03f, 0.3f};
         Track compInputTrack{floorDb, 0.03f, 0.3f}, compOutputTrack{floorDb, 0.03f, 0.3f}, satOutputTrack{floorDb, 0.03f, 0.3f};
         Track deltaTrack{floorDb, 0.03f, 0.3f};
-        KeySnap::Delta currentDelta = KeySnap::Delta::off;
+        Lodestone::Delta currentDelta = Lodestone::Delta::off;
         Track reductionTrack{0.0f, 0.015f, 0.06f};      // fast enough to show attack and release
         float sinceFrame = 0.0f;
     };

@@ -13,17 +13,17 @@ namespace Gui
     public:
         static constexpr int firstOctave = 0, numOctaves = 10;
 
-        explicit LaneView(KeySnapAudioProcessor& p);
+        explicit LaneView(LodestoneAudioProcessor& p);
         void setUiScale(const float newScale) noexcept { scale = newScale; }
         void paint(juce::Graphics& g) override;
 
     private:
         void tick(float seconds);
 
-        KeySnapAudioProcessor& processor;
+        LodestoneAudioProcessor& processor;
         const std::atomic<float> &amount, &rangeLow, &rangeHigh;
         PeakTracker tracker;
-        KeySnap::NoteMask mask = 0;
+        Lodestone::NoteMask mask = 0;
         float scale = 1.0f;
         bool wasEmpty = false;
         FrameClock clock;
@@ -33,7 +33,7 @@ namespace Gui
     class PianoKeys final : public Widget, private juce::Timer
     {
     public:
-        explicit PianoKeys(KeySnapAudioProcessor& p);
+        explicit PianoKeys(LodestoneAudioProcessor& p);
         void paint(juce::Graphics& g) override;
         void mouseMove(const juce::MouseEvent& e) override;
         void mouseDown(const juce::MouseEvent& e) override;
@@ -43,8 +43,8 @@ namespace Gui
         [[nodiscard]] juce::Rectangle<float> keyArea(int note) const;
         [[nodiscard]] int keyAt(juce::Point<float> position) const;     // -1 if none
 
-        KeySnapAudioProcessor& processor;
-        KeySnap::NoteMask mask = 0;
+        LodestoneAudioProcessor& processor;
+        Lodestone::NoteMask mask = 0;
         int root = 0;
         bool midi = false;
         juce::ParameterAttachment rootAttachment, modeAttachment;
@@ -54,7 +54,7 @@ namespace Gui
     class KeyTitle final : public Widget, private juce::Timer
     {
     public:
-        explicit KeyTitle(KeySnapAudioProcessor& p);
+        explicit KeyTitle(LodestoneAudioProcessor& p);
         void paint(juce::Graphics& g) override;
         void mouseMove(const juce::MouseEvent& e) override;
         void mouseExit(const juce::MouseEvent&) override { setHovered(Part::none); }
@@ -69,11 +69,11 @@ namespace Gui
         [[nodiscard]] Part partAt(float x) const;
         void setHovered(Part part);
 
-        KeySnapAudioProcessor& processor;
+        LodestoneAudioProcessor& processor;
         juce::AudioParameterChoice &rootChoice, &scaleChoice;
         int root = 0, scaleIndex = 0;
         bool midi = false;
-        KeySnap::NoteMask held = 0;
+        Lodestone::NoteMask held = 0;
         Part hovered = Part::none;
         juce::ParameterAttachment rootAttachment, scaleAttachment, modeAttachment;
     };
@@ -81,7 +81,7 @@ namespace Gui
     class SnapPage final : public juce::Component
     {
     public:
-        explicit SnapPage(KeySnapAudioProcessor& p);
+        explicit SnapPage(LodestoneAudioProcessor& p);
         void paint(juce::Graphics& g) override;
         void resized() override;
 

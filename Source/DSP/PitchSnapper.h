@@ -3,7 +3,7 @@
 #include "NoteTarget.h"
 #include "SpectralTypes.h"
 
-namespace KeySnap
+namespace Lodestone
 {
     /**
      * Estimates each peak's frequency from phase differences and moves its region to the nearest allowed note.

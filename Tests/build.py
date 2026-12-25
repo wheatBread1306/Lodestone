@@ -2,7 +2,7 @@
 
     python Tests/build.py --dsp-only                    test DLL only
     python Tests/build.py --config RelWithDebInfo       for inspecting assembly
-    python Tests/build.py --target KeySnap_VST3
+    python Tests/build.py --target Lodestone_VST3
     python Tests/build.py --dsp-only --asm forward      disassemble functions whose name contains "forward"
 """
 import argparse
@@ -59,7 +59,7 @@ def main() -> int:
             f"-DCMAKE_MAKE_PROGRAM={NINJA.as_posix()}", f"-DCMAKE_C_COMPILER={clang}", f"-DCMAKE_CXX_COMPILER={clang}",
             f"-DCMAKE_LINKER={(LLVM / 'lld-link.exe').as_posix()}", f"-DCMAKE_AR={(LLVM / 'llvm-lib.exe').as_posix()}",
             f"-DCMAKE_MT={(LLVM / 'llvm-mt.exe').as_posix()}",
-            f"-DKEYSNAP_BUILD_PLUGIN={'OFF' if args.dsp_only else 'ON'}", *shared_juce(out)], env=env).returncode
+            f"-DLODESTONE_BUILD_PLUGIN={'OFF' if args.dsp_only else 'ON'}", *shared_juce(out)], env=env).returncode
         if code != 0:
             return code
 
@@ -72,7 +72,7 @@ def main() -> int:
 
     # dumpbin: llvm-objdump does not read the PDB
     dumpbin = max((VS / "Tools/MSVC").glob("*/bin/Hostx64/x64/dumpbin.exe"))
-    text = subprocess.run([dumpbin, "/nologo", "/disasm:nobytes", out / "KeySnapDsp.dll"],
+    text = subprocess.run([dumpbin, "/nologo", "/disasm:nobytes", out / "LodestoneDsp.dll"],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
     wanted = False
     for line in text.splitlines():

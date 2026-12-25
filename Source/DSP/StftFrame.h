@@ -3,7 +3,7 @@
 #include "Fft.h"
 #include "SpectralTypes.h"
 
-namespace KeySnap
+namespace Lodestone
 {
     /**
      * Ring buffers, periodic Hann analysis / synthesis, overlap-add and dry/wet mix.

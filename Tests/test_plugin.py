@@ -5,11 +5,11 @@ import unittest
 
 import numpy as np
 
-from keysnap import FP, ROOT, cents, note_to_hz, peak, pointer, sine, stereo
+from lodestone import FP, ROOT, cents, note_to_hz, peak, pointer, sine, stereo
 
-DLL = ROOT / "cmake-build-presto-clang-release/KeySnapPluginApi.dll"
+DLL = ROOT / "cmake-build-presto-clang-release/LodestonePluginApi.dll"
 RATE = 48000
-os.environ["KEYSNAP_GPU"] = "0"      # no window
+os.environ["LODESTONE_GPU"] = "0"      # no window
 
 
 def _load():

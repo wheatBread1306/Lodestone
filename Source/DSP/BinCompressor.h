@@ -2,7 +2,7 @@
 
 #include "SpectralTypes.h"
 
-namespace KeySnap
+namespace Lodestone
 {
     // Per-bin RMS compressor, one channel, 6 dB knee
     class BinCompressor final

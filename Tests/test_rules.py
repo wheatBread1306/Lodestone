@@ -52,7 +52,7 @@ class RulesTest(unittest.TestCase):
     def test_audio_has_no_inheritance(self):
         audio = [p for p in FILES if "GUI" not in p.parts and not p.name.startswith("PluginEditor")]
         hits = [h for h in find(r"\b(?:class|struct)\s+\w+(?:\s+final)?\s*:(?!:)|\bvirtual\b", audio)
-                if "class KeySnapAudioProcessor final : public juce::AudioProcessor" not in h]
+                if "class LodestoneAudioProcessor final : public juce::AudioProcessor" not in h]
         self.assertNone(hits)
 
     def test_dsp_does_not_use_juce_or_allocate(self):

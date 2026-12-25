@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace KeySnap
+namespace Lodestone
 {
     namespace
     {

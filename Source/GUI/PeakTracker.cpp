@@ -18,7 +18,7 @@ namespace Gui
         constexpr float stoppedAfter = 0.2f;                        // no frames for this long = stopped
     }
 
-    void PeakTracker::findPeaks(const KeySnap::SpectrumFrame& frame)
+    void PeakTracker::findPeaks(const Lodestone::SpectrumFrame& frame)
     {
         const float* const __restrict power = frame.snapInput.data();
         const int bins = frame.layout.bins();
@@ -54,7 +54,7 @@ namespace Gui
         std::sort(peaks.begin(), peaks.end(), [](const Peak& x, const Peak& y) { return x.decibels > y.decibels; });
     }
 
-    void PeakTracker::observe(const KeySnap::SpectrumFrame& frame)
+    void PeakTracker::observe(const Lodestone::SpectrumFrame& frame)
     {
         findPeaks(frame);
         sinceFrame = 0.0f;
@@ -105,7 +105,7 @@ namespace Gui
         {
             t.note += (t.goalNote - t.note) * follow;
             t.decibels += (t.goalDecibels - t.decibels) * (t.goalDecibels > t.decibels ? rise : fall);
-            t.correction = t.note >= lowest && t.note <= highest ? KeySnap::NoteTarget::correction(t.note, settings.mask) : 0.0f;
+            t.correction = t.note >= lowest && t.note <= highest ? Lodestone::NoteTarget::correction(t.note, settings.mask) : 0.0f;
             t.moved += (t.correction * settings.amount - t.moved) * follow;
         }
         std::erase_if(active, [](const Track& t) { return t.decibels < hiddenDb && t.goalDecibels < hiddenDb; });

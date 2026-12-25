@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace KeySnap
+namespace Lodestone
 {
     namespace
     {

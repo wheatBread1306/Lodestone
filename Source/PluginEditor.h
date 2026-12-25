@@ -5,11 +5,11 @@
 #include "GUI/TonePage.h"
 #include "PluginProcessor.h"
 
-class KeySnapAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
+class LodestoneAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
-    explicit KeySnapAudioProcessorEditor(KeySnapAudioProcessor& p);
-    ~KeySnapAudioProcessorEditor() override;
+    explicit LodestoneAudioProcessorEditor(LodestoneAudioProcessor& p);
+    ~LodestoneAudioProcessorEditor() override;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -33,7 +33,7 @@ private:
     void updateActive();
 
     const juce::SharedResourcePointer<Gui::Typefaces> typefaces;
-    KeySnapAudioProcessor& plugin;
+    LodestoneAudioProcessor& plugin;
     Look look;
     float scale = 1.0f;
 
@@ -44,5 +44,5 @@ private:
 
     std::unique_ptr<Gpu::EditorSurface> gpuSurface;     // destroyed first
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeySnapAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LodestoneAudioProcessorEditor)
 };
