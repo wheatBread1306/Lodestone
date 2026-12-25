@@ -23,6 +23,7 @@ namespace Gui
         [[nodiscard]] const ToneState::Levels& kept() const noexcept { return keptTrack.current; }              // after the gate
         [[nodiscard]] const ToneState::Levels& compInput() const noexcept { return compInputTrack.current; }
         [[nodiscard]] const ToneState::Levels& compOutput() const noexcept { return compOutputTrack.current; }  // includes makeup
+        [[nodiscard]] const ToneState::Levels& satOutput() const noexcept { return satOutputTrack.current; }    // includes level
         [[nodiscard]] const ToneState::Levels& reduction() const noexcept { return reductionTrack.current; }    // >= 0
 
     private:
@@ -47,7 +48,7 @@ namespace Gui
 
         std::vector<float> bins;
         Track inputTrack{floorDb, 0.03f, 0.3f}, keptTrack{floorDb, 0.03f, 0.3f};
-        Track compInputTrack{floorDb, 0.03f, 0.3f}, compOutputTrack{floorDb, 0.03f, 0.3f};
+        Track compInputTrack{floorDb, 0.03f, 0.3f}, compOutputTrack{floorDb, 0.03f, 0.3f}, satOutputTrack{floorDb, 0.03f, 0.3f};
         Track reductionTrack{0.0f, 0.015f, 0.06f};      // fast enough to show attack and release
         float sinceFrame = 0.0f;
     };

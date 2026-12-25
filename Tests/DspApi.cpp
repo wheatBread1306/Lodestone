@@ -134,7 +134,7 @@ KEYSNAP_API void ks_tone_levels(KeySnapEngine* e, float* dest)
         levels.observe(e->feed().readBuffer());
         levels.advance(1.0f / 60.0f);
     }
-    for (const auto* v : {&levels.input(), &levels.kept(), &levels.compInput(), &levels.compOutput(), &levels.reduction()})
+    for (const auto* v : {&levels.input(), &levels.kept(), &levels.compInput(), &levels.compOutput(), &levels.satOutput(), &levels.reduction()})
         dest = std::copy(v->begin(), v->end(), dest);
 }
 

@@ -98,7 +98,7 @@ namespace Gui
             target = juce::Image(juce::Image::ARGB, width, fullHeight, false, juce::SoftwareImageType());
         updateColumns(state, pixelScale);
 
-        const bool comp = state.stage == Stage::comp;
+        const bool gate = state.stage == Stage::gate;
         const float zero = ToneScale::laneOf(state.stage).lineHeightOf(0.0f) * static_cast<float>(fullHeight), zeroHalf = std::max(0.5f, 0.5f * pixelScale);
         const juce::Image::BitmapData bitmap(target, juce::Image::BitmapData::writeOnly);
         const size_t count = coverage.size();
@@ -109,10 +109,10 @@ namespace Gui
             std::fill(green.begin(), green.end(), Colours::well.getFloatGreen());
             std::fill(blue.begin(), blue.end(), Colours::well.getFloatBlue());
 
-            if (!comp)
+            if (gate)
                 blendBetween(Colours::silhouetteGated, inputTop, below, y);
-            blendBetween(state.stage == Stage::gate ? Colours::accent : Colours::silhouette, shapeTop, below, y);
-            if (comp)
+            blendBetween(gate ? Colours::accent : Colours::silhouette, shapeTop, below, y);
+            if (!gate)
                 blendBetween(Colours::textDim, outlineTop, outlineBottom, y);
             blendBetween(Colours::accent, above, bandBottom, y);
             blendBetween(Colours::reduction, above, bandInner, y);
@@ -168,8 +168,8 @@ namespace Gui
         next.high = ToneScale::positionOf(high);
         const bool gate = selected == Stage::gate, comp = selected == Stage::comp;
         const auto lane = ToneScale::laneOf(selected);
-        const auto& input = gate ? levels.input() : comp ? levels.compInput() : levels.kept();
-        const auto& shape = comp ? levels.compOutput() : levels.kept();
+        const auto& input = gate ? levels.input() : comp ? levels.compInput() : levels.compOutput();
+        const auto& shape = gate ? levels.kept() : comp ? levels.compOutput() : levels.satOutput();
         next.stage = selected;
         for (size_t i = 0; i < next.input.size(); ++i)
         {

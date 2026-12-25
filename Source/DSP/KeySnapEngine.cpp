@@ -194,6 +194,8 @@ namespace KeySnap
                 writePower(spectrum, c, bins, shown->compOutput);
             if (settings.satOn)
                 BinSaturator::process(spectrum, contourMap.drive(), settings.satShape, settings.satLevelDb, range);
+            if (shown != nullptr)
+                writePower(spectrum, c, bins, shown->satOutput);
         }
         compWasOn = settings.compOn;
 

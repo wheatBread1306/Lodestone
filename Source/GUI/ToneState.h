@@ -15,7 +15,7 @@ namespace Gui
         inline constexpr float minHz = KeySnap::Contour::minHz, maxHz = 20000.0f;
         inline constexpr float outsideRangeGain = 0.45f;            // brightness outside Low / High
         inline constexpr float lineHalfWidth = 1.25f;               // base size
-        inline constexpr float outlineHalfWidth = 0.75f;
+        inline constexpr float outlineHalfWidth = 0.75f;           // base size
         inline constexpr float bandEdge = 1.5f;                     // base size
 
         [[nodiscard]] inline float positionOf(const float hz) noexcept
@@ -58,6 +58,7 @@ namespace Gui
         static constexpr int numLevels = 240;
         using Levels = std::array<float, static_cast<size_t>(numLevels)>;
 
+        // Comp and Sat outline the input only
         Levels input{}, shape{};
         Levels reduction{};             // Comp only, from the top
         KeySnap::Stage stage = KeySnap::Stage::comp;

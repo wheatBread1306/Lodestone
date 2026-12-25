@@ -12,6 +12,7 @@ namespace KeySnap
     {
         BinArray gateInput, snapInput;
         BinArray compInput, compOutput;     // output includes makeup
+        BinArray satOutput;                 // includes level
         BinArray compGain;      // linear, without makeup, lower of left and right
         FftLayout layout{};
     };

@@ -492,23 +492,24 @@ class DisplayTest(unittest.TestCase):
         with Engine(48000, **settings) as e:
             lib.ks_feed_active(e.handle, 1)
             e.process(stereo(sine(1000.0, 48000, 1, 0.1)) if x is None else x, sidechain)
-            out = np.zeros((5, 240), np.float32)
+            out = np.zeros((6, 240), np.float32)
             lib.ks_tone_levels(e.handle, pointer(out))
             return 20 * 1000 ** (np.arange(240) / 239), out, e.feed(COMP_GAIN)
 
     def test_tone_levels(self):
-        hz, (entered, kept, before, after, reduction), _ = self.tone_levels()
+        hz, (entered, kept, before, after, saturated, reduction), _ = self.tone_levels()
         self.assertLess(abs(np.log2(hz[entered.argmax()] / 1000)), 0.1)
         self.assertAlmostEqual(entered.max(), -20, delta=1.5)       # smoothing keeps the peak level
         self.assertLess(entered[hz > 3000].max(), -80)
         np.testing.assert_allclose(kept, entered, atol=0.05)
         np.testing.assert_array_equal(after, before)
+        np.testing.assert_array_equal(saturated, after)
         self.assertEqual(reduction.max(), 0)
 
     def test_reduction_is_the_real_gain(self):
         seen = []
         for ratio in (2.0, 20.0):
-            hz, (_, _, before, after, reduction), gain = self.tone_levels(compOn=1, compThresholdDb=-40.0, compRatio=ratio, compMakeupDb=12.0)
+            hz, (_, _, before, after, _, reduction), gain = self.tone_levels(compOn=1, compThresholdDb=-40.0, compRatio=ratio, compMakeupDb=12.0)
             self.assertAlmostEqual(reduction.max(), -20 * np.log10(gain.min()), delta=0.03)
             self.assertLess(reduction[(hz < 700) | (hz > 1400)].max(), 0.1)
             self.assertAlmostEqual(before.max() - after.max(), reduction.max() - 12, delta=0.1)      # output includes makeup
@@ -517,15 +518,22 @@ class DisplayTest(unittest.TestCase):
 
     def test_gated_sound_is_removed_from_the_shape(self):
         x = stereo(sine(300.0, 48000, 1, 0.3) + sine(3000.0, 48000, 1, 0.003))
-        hz, (entered, kept, _, _, _), _ = self.tone_levels(x=x, gateDb=-40.0)
+        hz, (entered, kept, *_), _ = self.tone_levels(x=x, gateDb=-40.0)
         quiet = (hz > 2700) & (hz < 3300)
         self.assertGreater(entered[quiet].max(), -53)
         self.assertLess(kept[quiet].max(), -100)
         self.assertAlmostEqual(kept.max(), entered.max(), delta=0.1)
 
+    def test_saturator_output(self):
+        x = stereo(sine(300.0, 48000, 1, 0.9) + sine(3000.0, 48000, 1, 0.001))
+        hz, (_, _, _, entered, left, _), _ = self.tone_levels(x=x, satOn=1, satShape=HARD, driveDb=24.0, satLevelDb=-6.0)
+        quiet = (hz > 2700) & (hz < 3300)
+        self.assertAlmostEqual(left[quiet].max() - entered[quiet].max(), 18, delta=0.3)
+        self.assertAlmostEqual(left.max(), -6, delta=1.0)
+
     def test_sidechain_shows_only_as_reduction(self):
         side = stereo(sine(5000.0, 48000, 1, 0.1))
-        hz, (_, _, before, _, reduction), _ = self.tone_levels(side, compOn=1, compSidechain=1, compThresholdDb=-40.0)
+        hz, (_, _, before, _, _, reduction), _ = self.tone_levels(side, compOn=1, compSidechain=1, compThresholdDb=-40.0)
         self.assertLess(abs(np.log2(hz[before.argmax()] / 1000)), 0.1)
         self.assertLess(abs(np.log2(hz[reduction.argmax()] / 5000)), 0.1)
         self.assertGreater(reduction.max(), 5)
