@@ -15,12 +15,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
-option(KEYSNAP_BUILD_PLUGIN "Build the VST3 and Standalone (OFF: do not fetch JUCE)" ON)
+option(KEYSNAP_BUILD_PLUGIN "Build the VST3 and Standalone (OFF: test DSP DLL only)" ON)
 option(KEYSNAP_BUILD_TESTS "Build the DLLs used by the Python tests" ON)
 
 set(KEYSNAP_DSP_SOURCES
         Source/DSP/BinCompressor.cpp
         Source/DSP/BinSaturator.cpp
+        Source/DSP/ContourMap.cpp
         Source/DSP/Fft.cpp
         Source/DSP/KeySnapEngine.cpp
         Source/DSP/NoteTarget.cpp
@@ -43,15 +44,20 @@ set(KEYSNAP_PLUGIN_SOURCES
         Source/GUI/SpectrumView.cpp
 )
 
+include(FetchContent)
+# DSP-only builds need just the JUCE headers; a nonexistent subdir skips its configure step
+if(NOT KEYSNAP_BUILD_PLUGIN)
+    set(KEYSNAP_JUCE_SUBDIR SOURCE_SUBDIR headers-only)
+endif()
+# SYSTEM: no warnings from JUCE headers
+FetchContent_Declare(JUCE
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG 9.0.0
+        GIT_SHALLOW TRUE
+        SYSTEM
+        ${KEYSNAP_JUCE_SUBDIR}
+)
 if(KEYSNAP_BUILD_PLUGIN)
-    include(FetchContent)
-    # SYSTEM: no warnings from JUCE headers
-    FetchContent_Declare(JUCE
-            GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-            GIT_TAG 9.0.0
-            GIT_SHALLOW TRUE
-            SYSTEM
-    )
     FetchContent_Declare(juce_webgpu
             GIT_REPOSITORY https://github.com/wheatBread1306/juce-webgpu.git
             GIT_TAG v0.1.2
@@ -59,6 +65,8 @@ if(KEYSNAP_BUILD_PLUGIN)
             SYSTEM
     )
     FetchContent_MakeAvailable(JUCE juce_webgpu)
+else()
+    FetchContent_MakeAvailable(JUCE)
 endif()
 
 # RelWithDebInfo = Release + debug info, for inspecting assembly.
@@ -95,6 +103,7 @@ set_source_files_properties(${KEYSNAP_DSP_SOURCES} ${KEYSNAP_PLUGIN_SOURCES} Tes
 if(KEYSNAP_BUILD_TESTS)
     add_library(KeySnapDsp SHARED Tests/DspApi.cpp ${KEYSNAP_DSP_SOURCES})
     target_include_directories(KeySnapDsp PRIVATE Source)
+    target_include_directories(KeySnapDsp SYSTEM PRIVATE ${juce_SOURCE_DIR}/modules)
 endif()
 
 if(NOT KEYSNAP_BUILD_PLUGIN)

@@ -19,7 +19,8 @@ namespace KeySnap
 
         // detector may alias the spectrum: read all bins before writing
         void computeGains(const float* const re, const float* const im, float* const __restrict meanSquare,
-                          float* const __restrict gain, const Curve& curve, const BinRange range) noexcept
+                          float* const __restrict gain, const float* const __restrict thresholdOffset,
+                          const Curve& curve, const BinRange range) noexcept
         {
             constexpr float knee = BinCompressor::kneeDecibels;
             const auto [attack, release, kneeStartDb, log2GainPerDb] = curve;
@@ -32,7 +33,7 @@ namespace KeySnap
                 meanSquare[i] = mean;
 
                 // quadratic knee + linear part
-                const float x = ApproxMath::fastPowerToDecibels(std::max(mean, powerFloor)) - kneeStartDb;
+                const float x = ApproxMath::fastPowerToDecibels(std::max(mean, powerFloor)) - (kneeStartDb + thresholdOffset[i]);
                 const float bend = std::clamp(x, 0.0f, knee);
                 const float over = bend * bend * (0.5f / knee) + std::max(x - knee, 0.0f);
                 gain[i] = ApproxMath::fast_osc_exp2(log2GainPerDb * over);
@@ -73,7 +74,7 @@ namespace KeySnap
     }
 
     void BinCompressor::process(Spectrum& spectrum, const Spectrum& detector, const Settings& settings,
-                                const BinRange range) noexcept
+                                const BinArray& thresholdOffset, const BinRange range) noexcept
     {
         // reset only bins that left the range since the last frame
         clearBins(activeRange.begin, std::min(activeRange.end, range.begin));
@@ -87,7 +88,8 @@ namespace KeySnap
             .kneeStartDb = settings.thresholdDb - 0.5f * kneeDecibels,
             .log2GainPerDb = (1.0f / std::max(settings.ratio, 1.0f) - 1.0f) * 0.1660964047f
         };
-        computeGains(detector.re.data(), detector.im.data(), meanSquare.data(), gain.data(), curve, range);
+        computeGains(detector.re.data(), detector.im.data(), meanSquare.data(), gain.data(),
+                     thresholdOffset.data(), curve, range);
         applyGains(spectrum.re.data(), spectrum.im.data(), gain.data(),
                    ApproxMath::fastDecibelsToGain(settings.makeupDb), range);
     }

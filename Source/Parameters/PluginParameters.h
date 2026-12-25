@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "../Util/ApproxMath.h"
+#include "../Util/FiniteCheck.h"
 
 #include <algorithm>
 #include <memory>
@@ -26,6 +27,8 @@ namespace Parameters
     inline constexpr auto COMP_MAKEUP_ID = "compMakeup";
     inline constexpr auto SAT_ON_ID = "satOn";
     inline constexpr auto SAT_DRIVE_ID = "satDrive";
+    inline constexpr auto SAT_SHAPE_ID = "satShape";
+    inline constexpr auto SAT_LEVEL_ID = "satLevel";
     inline constexpr auto MIX_ID = "mix";
     inline constexpr auto OUTPUT_ID = "output";
 
@@ -49,6 +52,19 @@ namespace Parameters
         };
     }
 
+    // shown as -inf at or below
+    inline constexpr float minusInfinityDb = -120.0f;
+    inline constexpr auto minusInfinityText = "-inf";
+
+    // Always finite, 0 if unreadable.
+    // JUCE's parser returns NaN / Inf for "nan" and "inf", which is unsafe under fast-math.
+    [[nodiscard]] inline float parseFloat(const juce::String& text)
+    {
+        const auto number = text.trimStart().initialSectionContainingOnly("0123456789+-.eE");
+        const float v = number.getFloatValue();
+        return FiniteCheck::hasNonFinite(&v, 1) ? 0.0f : v;
+    }
+
     struct FloatSpec final
     {
         const char* id;
@@ -61,15 +77,19 @@ namespace Parameters
 
     [[nodiscard]] inline std::unique_ptr<juce::AudioParameterFloat> makeFloat(const FloatSpec& spec)
     {
+        const bool isDb = juce::StringRef(spec.unit) == juce::StringRef("dB");
         return std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID{spec.id, 1}, spec.name, spec.range, spec.defaultValue,
             juce::AudioParameterFloatAttributes()
             .withLabel(spec.unit)
-            .withStringFromValueFunction([decimals = spec.decimals](const float v, int)
+            .withStringFromValueFunction([isDb, decimals = spec.decimals](const float v, int)
             {
-                return juce::String(v, decimals);
+                return isDb && v <= minusInfinityDb ? juce::String(minusInfinityText) : juce::String(v, decimals);
             })
-            .withValueFromStringFunction([](const juce::String& text) { return text.getFloatValue(); }));
+            .withValueFromStringFunction([isDb](const juce::String& text)
+            {
+                return isDb && text.containsIgnoreCase(minusInfinityText) ? minusInfinityDb : parseFloat(text);
+            }));
     }
 
     [[nodiscard]] inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
@@ -106,7 +126,11 @@ namespace Parameters
         layout.add(makeFloat({COMP_MAKEUP_ID, "Comp Makeup", Range{0.0f, 24.0f}, 0.0f, "dB", 1}));
 
         layout.add(std::make_unique<Bool>(pid(SAT_ON_ID), "Saturator", false));
-        layout.add(makeFloat({SAT_DRIVE_ID, "Drive", Range{0.0f, 24.0f}, 0.0f, "dB", 1}));
+        layout.add(makeFloat({SAT_DRIVE_ID, "Drive", Range{0.0f, 48.0f}, 0.0f, "dB", 1}));
+        // KeySnap::SaturatorShape order
+        layout.add(std::make_unique<Choice>(pid(SAT_SHAPE_ID), "Shape",
+                                            juce::StringArray{"Soft", "Tanh", "Hard", "Linear", "Sine"}, 0));
+        layout.add(makeFloat({SAT_LEVEL_ID, "Level", Range{-48.0f, 0.0f}, 0.0f, "dB", 1}));
 
         layout.add(makeFloat({MIX_ID, "Mix", Range{0.0f, 100.0f}, 100.0f, "%", 0}));
         layout.add(makeFloat({OUTPUT_ID, "Output", Range{-24.0f, 12.0f}, 0.0f, "dB", 1}));

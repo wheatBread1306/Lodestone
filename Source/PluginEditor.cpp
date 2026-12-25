@@ -85,6 +85,8 @@ KeySnapAudioProcessorEditor::KeySnapAudioProcessorEditor(KeySnapAudioProcessor& 
     addAndMakeVisible(keyboard);
     addAndMakeVisible(controls);
     modeWatcher.sendInitialUpdate();
+    controls.onSelect = [this](const KeySnap::Stage stage) { spectrum.select(stage); };
+    spectrum.onSelect = [this](const KeySnap::Stage stage) { controls.setSelected(stage); };
 
     setResizable(true, true);
     setResizeLimits(Gui::baseWidth * 3 / 4, Gui::baseHeight * 3 / 4, Gui::baseWidth * 3, Gui::baseHeight * 3);

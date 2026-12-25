@@ -4,15 +4,14 @@ struct Params {
     lastBin : f32,
     lowX : f32,
     highX : f32,
-    gateDb : f32,
-    compDb : f32,
     lineHalfWidth : f32,
-    gateAlpha : f32,
-    compAlpha : f32,
     sidechainActive : f32,
     origin : vec2f,
     padding : vec2f,
-    colours : array<vec4f, 8>,
+    lineAlpha : vec4f,
+    lineCount : vec4f,          // points
+    colours : array<vec4f, 9>,
+    points : array<vec4f, 24>,
 }
 @group(0) @binding(0) var<uniform> params : Params;
 
@@ -44,10 +43,29 @@ fn trace(p : vec2f, channel : i32) -> f32 {
     return clamp(params.lineHalfWidth + 0.5 - nearest, 0.0, 1.0);
 }
 
-fn level(p : vec2f, db : f32) -> f32 {
+fn linePoint(line : i32, i : i32) -> vec2f {
+    let pair = params.points[line * 8 + i / 2];
+    return select(pair.xy, pair.zw, (i & 1) == 1);
+}
+
+fn contour(p : vec2f, line : i32) -> f32 {
     let h = params.lineHalfWidth;
-    let y = clamp(toY(db), h, params.size.y - h);
-    return clamp(h + 0.5 - abs(p.y - y), 0.0, 1.0);
+    let count = i32(params.lineCount[line]);
+    var nearest = 1.0e9;
+    var a = linePoint(line, 0);
+    for (var i = 1; i < count; i++) {
+        let b = linePoint(line, i);
+        let ab = b - a;
+        let t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1.0e-6), 0.0, 1.0);
+        nearest = min(nearest, distance(p, a + ab * t));
+        if (p.x >= a.x && p.x < b.x) {
+            let y = a.y + ab.y * (p.x - a.x) / ab.x;
+            let edge = clamp(y, h, params.size.y - h);
+            if (y != edge) { nearest = min(nearest, abs(p.y - edge)); }
+        }
+        a = b;
+    }
+    return clamp(h + 0.5 - nearest, 0.0, 1.0) * params.lineAlpha[line];
 }
 
 @fragment
@@ -68,7 +86,8 @@ fn fs(@builtin(position) pos : vec4f) -> @location(0) vec4f {
     let inside = clamp(p.x - params.lowX + 0.5, 0.0, 1.0) * clamp(params.highX - p.x + 0.5, 0.0, 1.0);
     c *= mix(0.35, 1.0, inside);
 
-    c = mix(c, params.colours[6].rgb, level(p, params.gateDb) * params.gateAlpha);
-    c = mix(c, params.colours[7].rgb, level(p, params.compDb) * params.compAlpha);
+    for (var i = 0; i < 3; i++) {
+        if (params.lineAlpha[i] > 0.0) { c = mix(c, params.colours[6 + i].rgb, contour(p, i)); }
+    }
     return vec4f(c, 1.0);
 }

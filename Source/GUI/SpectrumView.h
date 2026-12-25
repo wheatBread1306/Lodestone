@@ -4,10 +4,14 @@
 #include "SpectrumScale.h"
 
 #include <array>
+#include <functional>
+#include <optional>
 #include <vector>
 
 namespace Gui
 {
+    [[nodiscard]] juce::Colour lineColour(KeySnap::Stage stage);
+
     class SpectrumImage final
     {
     public:
@@ -28,8 +32,7 @@ namespace Gui
         void blendFill(juce::Colour colour, const std::vector<float>& tops, float y) noexcept;
         void blendBand(juce::Colour colour, const std::vector<float>& bottoms, float y) noexcept;
         void blendLine(juce::Colour colour, const std::vector<float>& tops, const std::vector<float>& bottoms,
-                       float y) noexcept;
-        void blendLevel(juce::Colour colour, float db, float alpha, float lineHalfWidth, float y) noexcept;
+                       float y, float alpha) noexcept;
         void applyShade() noexcept;
 
         juce::Image target;
@@ -39,6 +42,7 @@ namespace Gui
         std::vector<float> decibels, gatedDecibels;
         std::vector<float> levels;
         std::vector<float> inputTop, gatedTop, bandBottom, outputTop, outputBottom, sidechainTop, sidechainBottom;
+        std::array<std::vector<float>, static_cast<size_t>(KeySnap::numStages)> contourTop, contourBottom;
         std::vector<float> shade;
         std::vector<float> red, green, blue, coverage;  // one row
     };
@@ -50,6 +54,9 @@ namespace Gui
         ~SpectrumView() override;
 
         void setUiScale(const float newScale) noexcept { state.uiScale = newScale; }
+        void select(KeySnap::Stage stage);
+        std::function<void(KeySnap::Stage)> onSelect;
+
         static void drawAxes(juce::Graphics& g, juce::Rectangle<int> plot, float scale);
 
         void paint(juce::Graphics& g) override;
@@ -60,12 +67,26 @@ namespace Gui
         void mouseDown(const juce::MouseEvent& e) override;
         void mouseDrag(const juce::MouseEvent& e) override;
         void mouseUp(const juce::MouseEvent&) override { finishDrag(); }
+        void mouseDoubleClick(const juce::MouseEvent& e) override;
 
     private:
-        struct Threshold final
+        struct Base final
         {
+            Base(juce::RangedAudioParameter& p, std::function<void(float)> changed) : parameter(p), attachment(p, std::move(changed)) {}
+            [[nodiscard]] float value() const { return parameter.convertFrom0to1(parameter.getValue()); }
+
             juce::RangedAudioParameter& parameter;
             juce::ParameterAttachment attachment;
+        };
+
+        struct Drag final
+        {
+            enum class Kind { none, line, point };
+            Kind kind = Kind::none;
+            KeySnap::Stage stage = KeySnap::Stage::comp;
+            int point = -1;
+            float startPosition = 0.0f, startDb = 0.0f;
+            bool moving = false;
         };
 
         void timerCallback() override;
@@ -73,19 +94,27 @@ namespace Gui
         void updateActive();
         void stateChanged();
         void finishDrag();
-        [[nodiscard]] Threshold* thresholdAt(float y);
-        [[nodiscard]] float yOf(const Threshold& t) const;
+        void refreshContours();
+        void editContour(const KeySnap::Contour& contour);
+        void removePoint(int point);
+        void changedByUser();
+        void paintHandles(juce::Graphics& g) const;
+        [[nodiscard]] juce::Point<float> handleAt(int point) const;
+        [[nodiscard]] int findPoint(juce::Point<float> position) const;     // -1 if none
+        [[nodiscard]] std::optional<KeySnap::Stage> findLine(juce::Point<float> position) const;
+        [[nodiscard]] float decibelsAt(float y) const;
 
         KeySnapAudioProcessor& processor;
         SpectrumState state;
         std::array<float, 2> rangeHz{SpectrumScale::minHz, SpectrumScale::maxHz};
 
-        Threshold gate, comp;
-        juce::ParameterAttachment compOn, rangeLow, rangeHigh;
+        std::uint32_t contourVersion = processor.contourVersion();
+        KeySnap::Contours contours = processor.getContours();
+        KeySnap::Stage selected = KeySnap::Stage::comp;
+        Drag drag;
 
-        Threshold* dragged = nullptr;
-        bool dragging = false;
-        float dragStartDb = 0.0f;
+        std::array<Base, static_cast<size_t>(KeySnap::numStages)> bases;   // KeySnap::Stage order
+        juce::ParameterAttachment rangeLow, rangeHigh;
 
         SpectrumImage fallback;
         std::uint32_t frameNumber = 0;

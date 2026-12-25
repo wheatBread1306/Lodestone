@@ -264,15 +264,131 @@ class CompressorTest(unittest.TestCase):
 
 
 class SaturatorTest(unittest.TestCase):
-    def test_curve(self):
-        rate, k = 48000, 100
-        for x in (0.01, 0.1, 1.0):
-            for drive in (0.0, 12.0, 24.0):
-                d = 10 ** (drive / 20)
-                with Engine(rate, satOn=1, driveDb=drive) as e, self.subTest(x=x, drive=drive):
+    RATE, BIN = 48000, 100
+
+    @staticmethod
+    def curve(shape, u):
+        return {SOFT: lambda: u / (1 + u), TANH: lambda: np.tanh(u), HARD: lambda: min(u, 1.0),
+                LINEAR: lambda: 2 / np.pi * np.arcsin(np.sin(np.pi / 2 * u)),
+                SINE: lambda: (lambda r: 4 * r * (1 - r) if r < 1 else -4 * (r - 1) * (2 - r))((u / 2) % 2)}[shape]()
+
+    def output(self, x, seconds=1, **settings):
+        """Magnitude of one bin and its sign relative to the input."""
+        tone = sine(self.BIN * self.RATE / 4096, self.RATE, seconds, x)
+        with Engine(self.RATE, satOn=1, **settings) as e:
+            lib.ks_feed_active(e.handle, 1)
+            y = e.process(stereo(tone))[0]
+            return e.feed(OUTPUT)[self.BIN], np.dot(y[-16384:], tone[-16384 - 4096:-4096])
+
+    def test_curves(self):
+        for shape in (SOFT, TANH, HARD, LINEAR, SINE):
+            for x in (0.0001, 0.01, 0.1, 0.9):
+                for drive in (0.0, 12.0, 24.0, 48.0):
+                    with self.subTest(shape=shape, x=x, drive=drive):
+                        u = x * 10 ** (drive / 20)
+                        self.assertAlmostEqual(self.output(x, satShape=shape, driveDb=drive)[0],
+                                               abs(self.curve(shape, u)), delta=2e-4 * max(1, u))
+
+    def test_tanh_never_exceeds_one(self):
+        for x in (0.1, 1.0):
+            self.assertAlmostEqual(self.output(x, satShape=TANH, driveDb=48.0)[0], 1.0, delta=2e-4)
+
+    def test_fold_flips_the_phase(self):
+        """A negative fold flips the phase. The neighbours (-6 dB) fold separately."""
+        tone = sine(self.BIN * self.RATE / 4096, self.RATE, 1, 1.0)
+        power = np.dot(tone[-16384:], tone[-16384:])
+        for shape in (LINEAR, SINE):
+            for u in (0.5, 1.5, 2.5, 3.0, 3.5, 4.5, 6.8):
+                with self.subTest(shape=shape, u=u):
+                    expected = (self.curve(shape, u) + self.curve(shape, u / 2)) / 1.5
+                    self.assertAlmostEqual(self.output(u / 10, satShape=shape, driveDb=20.0)[1] / (power * u / 10),
+                                           expected, delta=1e-3)
+
+    def test_level(self):
+        a, b = (self.output(0.5, driveDb=24.0, satLevelDb=level)[0] for level in (0.0, -20.0))
+        self.assertAlmostEqual(db(a / b), 20.0, delta=0.01)
+
+    def test_silence_stays_silent(self):
+        for shape in range(5):
+            with Engine(self.RATE, satOn=1, satShape=shape, driveDb=48.0) as e:
+                self.assertEqual(np.abs(e.process(np.zeros((2, 16384), np.float32))).max(), 0.0)
+
+
+class ContourTest(unittest.TestCase):
+    RATE = 48000
+    LINE = [(20, 0), (200, -12), (2000, 24), (20000, -24)]
+
+    def bins(self):
+        return np.arange(2, 1700)
+
+    def expected(self, line=None):
+        hz, level = zip(*(line or self.LINE))
+        return np.interp(np.log2(self.bins() * self.RATE / 4096), np.log2(hz), level)
+
+    def run_noise(self, contours, amplitude=0.5, seconds=2, **settings):
+        x = np.random.default_rng(5).uniform(-amplitude, amplitude, (2, self.RATE * seconds)).astype(np.float32)
+        with Engine(self.RATE, **settings) as e:
+            lib.ks_feed_active(e.handle, 1)
+            e.contours(contours)
+            e.process(x)
+            return [e.feed(i)[self.bins()].astype(np.float64) for i in (INPUT, OUTPUT, SIDECHAIN, GATE_GAIN, COMP_GAIN)]
+
+    def test_flat_line_changes_nothing(self):
+        x = np.random.default_rng(6).uniform(-1, 1, (2, 40000)).astype(np.float32)
+        settings = dict(amount=1.0, gateDb=-60.0, compOn=1, compThresholdDb=-50.0, satOn=1, driveDb=12.0)
+        outputs = []
+        for lines in ({}, {s: [(20, 0), (500, 0), (20000, 0)] for s in (GATE, COMP, SAT)}):
+            with Engine(self.RATE, **settings) as e:
+                if lines:
+                    e.contours(lines)
+                outputs.append(e.process(x))
+        np.testing.assert_array_equal(*outputs)
+
+    def test_saturator_drive(self):
+        """Below the Hard limit, output / input = Drive."""
+        i, o, *_ = self.run_noise({SAT: self.LINE}, amplitude=0.001, satOn=1, satShape=HARD, driveDb=6.0)
+        np.testing.assert_allclose(db(o / i), np.clip(6.0 + self.expected(), 0, 72), atol=0.02)
+
+    def test_comp_threshold(self):
+        """Derives the threshold from the reduction for a constant sidechain level."""
+        frequencies = [45, 200, 700, 2000, 9000]
+        for f in frequencies:
+            k = round(f * 4096 / self.RATE)
+            tone = stereo(sine(k * self.RATE / 4096, self.RATE, 2, 1.0))
+            for sidechain in (None, tone):
+                with Engine(self.RATE, compOn=1, compSidechain=1, compThresholdDb=-40.0, compRatio=2.0) as e, \
+                        self.subTest(f=f, sidechain=sidechain is not None):
                     lib.ks_feed_active(e.handle, 1)
-                    e.process(stereo(sine(k * rate / 4096, rate, 1, x)))
-                    self.assertAlmostEqual(e.feed(OUTPUT)[k], d * x / (1 + d * x), delta=1e-4)
+                    e.contours({COMP: self.LINE})
+                    e.process(tone, sidechain)
+                    offset = self.expected()[k - 2]
+                    self.assertAlmostEqual(db(e.feed(COMP_GAIN)[k]), -(40.0 - offset) / 2, delta=0.05)
+
+    def test_gate_threshold(self):
+        for f, level, open_ in ((200, -50, True), (200, -54, False), (2000, -14, True), (2000, -18, False)):
+            k = round(f * 4096 / self.RATE)
+            with Engine(self.RATE, gateDb=-40.0) as e, self.subTest(f=f, level=level):
+                lib.ks_feed_active(e.handle, 1)
+                e.contours({GATE: self.LINE})
+                e.process(stereo(sine(k * self.RATE / 4096, self.RATE, 2, 10 ** (level / 20))))
+                gain = e.feed(GATE_GAIN)[k]
+                self.assertGreater(gain, 0.999) if open_ else self.assertLess(gain, 1e-3)
+
+    def test_gate_is_off_at_minus_infinity(self):
+        line = [(20, 48), (20000, 48)]
+        self.assertTrue((self.run_noise({GATE: line}, gateDb=-120.0)[3] == 1).all())
+        # only the bins the contour moves to -120 dB open
+        gain = self.run_noise({GATE: [(20, -48), (1000, -48), (1000, 48), (20000, 48)]}, amplitude=1e-5, gateDb=-80.0)[3]
+        hz = self.bins() * self.RATE / 4096
+        self.assertTrue((gain[hz < 1000] == 1).all())
+        self.assertLess(gain[hz > 1000].max(), 1e-3)
+
+    def test_line_changes_while_running(self):
+        x = stereo(sine(1000, self.RATE, 1, 0.01))
+        with Engine(self.RATE, satOn=1, satShape=HARD) as e:
+            before = np.abs(e.process(x)[0, -4096:]).max()
+            e.contours({SAT: [(20, 12), (20000, 12)]})
+            self.assertAlmostEqual(db(np.abs(e.process(x)[0, -4096:]).max() / before), 12.0, delta=0.05)
 
 
 class RangeTest(unittest.TestCase):

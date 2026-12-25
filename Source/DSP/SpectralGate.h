@@ -8,12 +8,13 @@ namespace KeySnap
     class SpectralGate final
     {
     public:
-        static constexpr float offDecibels = -120.0f;
+        static constexpr float offDecibels = -120.0f;     // off at or below this
 
         void prepare(const FftLayout& newLayout) noexcept;
         void reset() noexcept;
 
-        void process(Spectrum& spectrum, float thresholdDb, BinRange range) noexcept;
+        // thresholdPower: magnitude squared per bin. Bit-exact passthrough for an empty range.
+        void process(Spectrum& spectrum, const BinArray& thresholdPower, BinRange range) noexcept;
 
         [[nodiscard]] const BinArray& gains() const noexcept { return gain; }
 

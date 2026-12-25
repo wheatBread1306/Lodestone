@@ -1,5 +1,6 @@
 """Builds with PrestoIDE's CMake / Ninja and clang-cl.
 
+    python Tests/build.py --dsp-only                    test DLL only
     python Tests/build.py --config RelWithDebInfo       for inspecting assembly
     python Tests/build.py --target KeySnap_VST3
     python Tests/build.py --dsp-only --asm forward      disassemble functions whose name contains "forward"
@@ -22,6 +23,12 @@ def build_dir(config: str, dsp_only: bool) -> pathlib.Path:
     return ROOT / f"cmake-build-presto-clang-{config.lower()}{'-dsp' if dsp_only else ''}"
 
 
+def shared_juce(out: pathlib.Path) -> list[str]:
+    """Reuses the JUCE checkout of the full build."""
+    juce = build_dir("Release", False) / "_deps/juce-src"
+    return [f"-DFETCHCONTENT_SOURCE_DIR_JUCE={juce.as_posix()}"] if juce.exists() and juce.parent.parent != out else []
+
+
 def vs_environment() -> dict[str, str]:
     """Reads the Windows SDK and MSVC paths from vcvars64.bat."""
     bat = VS / "Auxiliary/Build/vcvars64.bat"
@@ -30,6 +37,7 @@ def vs_environment() -> dict[str, str]:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", default="Release", choices=["Debug", "Release", "RelWithDebInfo"])
     parser.add_argument("--dsp-only", action="store_true")
@@ -51,7 +59,7 @@ def main() -> int:
             f"-DCMAKE_MAKE_PROGRAM={NINJA.as_posix()}", f"-DCMAKE_C_COMPILER={clang}", f"-DCMAKE_CXX_COMPILER={clang}",
             f"-DCMAKE_LINKER={(LLVM / 'lld-link.exe').as_posix()}", f"-DCMAKE_AR={(LLVM / 'llvm-lib.exe').as_posix()}",
             f"-DCMAKE_MT={(LLVM / 'llvm-mt.exe').as_posix()}",
-            f"-DKEYSNAP_BUILD_PLUGIN={'OFF' if args.dsp_only else 'ON'}"], env=env).returncode
+            f"-DKEYSNAP_BUILD_PLUGIN={'OFF' if args.dsp_only else 'ON'}", *shared_juce(out)], env=env).returncode
         if code != 0:
             return code
 

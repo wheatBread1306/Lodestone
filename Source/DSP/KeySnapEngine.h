@@ -2,6 +2,7 @@
 
 #include "BinCompressor.h"
 #include "BinSaturator.h"
+#include "ContourMap.h"
 #include "NoteTarget.h"
 #include "PitchSnapper.h"
 #include "SpectralGate.h"
@@ -29,6 +30,8 @@ namespace KeySnap
             BinCompressor::Settings comp{};
             bool satOn = false;
             float driveDb = 0.0f;
+            SaturatorShape satShape = SaturatorShape::soft;
+            float satLevelDb = 0.0f;
             float mix = 1.0f;
             float outputDb = 0.0f;
         };
@@ -51,6 +54,13 @@ namespace KeySnap
 
         void setSettings(const Settings& newSettings) noexcept { settings = newSettings; }
         void process(const Block& block) noexcept;
+
+        // Callable off the audio thread, one caller at a time. Applies from the next frame.
+        void setContours(const Contours& contours) noexcept
+        {
+            contourFeed.writeBuffer() = contours;
+            contourFeed.publish();
+        }
 
         // Call between process() calls, at the event position
         NoteTarget& notes() noexcept { return noteTarget; }
@@ -77,6 +87,9 @@ namespace KeySnap
         std::array<SpectralGate, static_cast<size_t>(maxChannels)> gates;
         std::array<BinCompressor, static_cast<size_t>(maxChannels)> compressors;
         ChannelSpectra mainSpectra, sidechainSpectra;
+
+        TripleBuffer<Contours> contourFeed;
+        ContourMap contourMap;
 
         // A frame is centred 2 hops back, so notes are delayed to match
         std::array<NoteMask, 2> heldHistory{};

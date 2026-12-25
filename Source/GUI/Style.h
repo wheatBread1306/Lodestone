@@ -19,6 +19,7 @@ namespace Gui
         inline const juce::Colour gateLine{0xffc77282};
         inline const juce::Colour compBand{0xff2f4e6e};
         inline const juce::Colour compLine{0xff72a5d8};
+        inline const juce::Colour satLine{0xff93c08c};
         inline const juce::Colour sidechain{0xff9fa6ae};
 
         inline const juce::Colour whiteKey{0xff3b4046};

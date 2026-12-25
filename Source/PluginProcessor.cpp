@@ -4,6 +4,55 @@
 
 #include <algorithm>
 
+namespace
+{
+    // KeySnap::Stage order
+    constexpr std::array<const char*, static_cast<size_t>(KeySnap::numStages)> contourProperties{
+        "gateContour", "compContour", "satContour"
+    };
+
+    // "position:dB;position:dB;..."
+    [[nodiscard]] juce::String toText(const KeySnap::Contour& contour)
+    {
+        juce::StringArray items;
+        for (int i = 0; i < contour.count; ++i)
+        {
+            const auto& p = contour.points[static_cast<size_t>(i)];
+            items.add(juce::String(p.position, 6) + ":" + juce::String(p.decibels, 3));
+        }
+        return items.joinIntoString(";");
+    }
+
+    // Clamps bad values. Flat if there are fewer than two points.
+    [[nodiscard]] KeySnap::Contour fromText(const juce::String& text, const KeySnap::Stage stage)
+    {
+        using KeySnap::Contour;
+        const auto read = [](const juce::String& s, const float low, const float high)
+        {
+            return std::clamp(Parameters::parseFloat(s), low, high);
+        };
+        const auto items = juce::StringArray::fromTokens(text, ";", {});
+        if (items.size() < 2)
+            return {};
+
+        Contour contour;
+        contour.count = std::min(items.size(), Contour::maxPoints);
+        const float limit = KeySnap::contourLimit(stage);
+        float previous = 0.0f;
+        for (int i = 0; i < contour.count; ++i)
+        {
+            const float position = i == contour.count - 1
+                                       ? 1.0f
+                                       : read(items[i].upToFirstOccurrenceOf(":", false, false), previous, 1.0f);
+            previous = i == 0 ? 0.0f : std::max(position, previous);
+            contour.points[static_cast<size_t>(i)] = {
+                previous, read(items[i].fromFirstOccurrenceOf(":", false, false), -limit, limit)
+            };
+        }
+        return contour;
+    }
+}
+
 KeySnapAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorValueTreeState& s)
     : mode(*s.getRawParameterValue(Parameters::MODE_ID)),
       root(*s.getRawParameterValue(Parameters::ROOT_ID)),
@@ -21,6 +70,8 @@ KeySnapAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorVa
       compMakeup(*s.getRawParameterValue(Parameters::COMP_MAKEUP_ID)),
       satOn(*s.getRawParameterValue(Parameters::SAT_ON_ID)),
       satDrive(*s.getRawParameterValue(Parameters::SAT_DRIVE_ID)),
+      satShape(*s.getRawParameterValue(Parameters::SAT_SHAPE_ID)),
+      satLevel(*s.getRawParameterValue(Parameters::SAT_LEVEL_ID)),
       mix(*s.getRawParameterValue(Parameters::MIX_ID)),
       output(*s.getRawParameterValue(Parameters::OUTPUT_ID))
 {
@@ -89,6 +140,8 @@ KeySnap::KeySnapEngine::Settings KeySnapAudioProcessor::readSettings() const noe
         },
         .satOn = isOn(raw.satOn),
         .driveDb = value(raw.satDrive),
+        .satShape = static_cast<KeySnap::SaturatorShape>(index(raw.satShape)),
+        .satLevelDb = value(raw.satLevel),
         .mix = value(raw.mix) * 0.01f,
         .outputDb = value(raw.output)
     };
@@ -183,14 +236,45 @@ juce::AudioProcessorEditor* KeySnapAudioProcessor::createEditor()
 
 void KeySnapAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    if (const auto xml = apvts.copyState().createXml())
+    auto state = apvts.copyState();
+    const auto current = getContours();
+    for (size_t i = 0; i < current.size(); ++i)
+        state.setProperty(contourProperties[i], toText(current[i]), nullptr);
+    if (const auto xml = state.createXml())
         copyXmlToBinary(*xml, destData);
 }
 
 void KeySnapAudioProcessor::setStateInformation(const void* data, const int sizeInBytes)
 {
-    if (const auto xml = getXmlFromBinary(data, sizeInBytes); xml != nullptr && xml->hasTagName(apvts.state.getType()))
-        apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    const auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (xml == nullptr || !xml->hasTagName(apvts.state.getType()))
+        return;
+    apvts.replaceState(juce::ValueTree::fromXml(*xml));
+
+    const juce::ScopedLock lock(contourLock);
+    for (size_t i = 0; i < contours.size(); ++i)
+        contours[i] = fromText(xml->getStringAttribute(contourProperties[i]), static_cast<KeySnap::Stage>(i));
+    publishContours();
+}
+
+KeySnap::Contours KeySnapAudioProcessor::getContours() const
+{
+    const juce::ScopedLock lock(contourLock);
+    return contours;
+}
+
+std::uint32_t KeySnapAudioProcessor::setContour(const KeySnap::Stage stage, const KeySnap::Contour& contour)
+{
+    const juce::ScopedLock lock(contourLock);
+    contours[static_cast<size_t>(stage)] = contour;
+    return publishContours();
+}
+
+// Requires contourLock
+std::uint32_t KeySnapAudioProcessor::publishContours()
+{
+    engine.setContours(contours);
+    return version.fetch_add(1, std::memory_order_acq_rel) + 1;
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

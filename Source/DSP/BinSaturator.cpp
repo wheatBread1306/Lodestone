@@ -2,21 +2,75 @@
 
 #include "../Util/ApproxMath.h"
 
+#include <juce_dsp/maths/juce_FastMathApproximations.h>
+
+#include <algorithm>
 #include <cmath>
 
 namespace KeySnap
 {
-    void BinSaturator::process(Spectrum& spectrum, const float driveDb, const BinRange range) noexcept
+    namespace
     {
-        const float drive = ApproxMath::fastDecibelsToGain(driveDb);
-        float* const __restrict re = spectrum.re.data();
-        float* const __restrict im = spectrum.im.data();
-        for (int i = range.begin; i < range.end; ++i)
+        // Athanor LinearFoldAmpModel::linearFolder
+        [[nodiscard]] FORCE_INLINE float linearFolder(const float input) noexcept
         {
-            const float magnitude = std::sqrt(re[i] * re[i] + im[i] * im[i]);
-            const float gain = drive / (1.0f + drive * magnitude);
-            re[i] *= gain;
-            im[i] *= gain;
+            const float x = (input - 1.0f) * 0.25f;
+            const float t = (x - ApproxMath::floor(x)) * 4.0f;
+            return std::abs(t - 2.0f) - 1.0f;
+        }
+
+        // Athanor SinFoldAmpModel::sinFolder, with 1/4 instead of 1/2pi so it folds at 1
+        [[nodiscard]] FORCE_INLINE float sinFolder(const float input) noexcept
+        {
+            const float scaled = input * 0.25f;
+            return ApproxMath::fastSin_minimal(scaled - ApproxMath::floor(scaled));
+        }
+
+        // u = drive * magnitude, >= 0
+        template <SaturatorShape shape>
+        [[nodiscard]] FORCE_INLINE float transfer(const float u) noexcept
+        {
+            if constexpr (shape == SaturatorShape::soft)
+                return u / (1.0f + u);
+            else if constexpr (shape == SaturatorShape::tanh)
+                return juce::dsp::FastMathApproximations::tanh(std::min(u, 5.0f));     // exceeds 1 above 5
+            else if constexpr (shape == SaturatorShape::hard)
+                return std::min(u, 1.0f);
+            else if constexpr (shape == SaturatorShape::linear)
+                return linearFolder(u);
+            else
+                return sinFolder(u);
+        }
+
+        template <SaturatorShape shape>
+        void shapeBins(float* const __restrict re, float* const __restrict im, const float* const __restrict drive,
+                       const float level, const BinRange range) noexcept
+        {
+            for (int i = range.begin; i < range.end; ++i)
+            {
+                const float u = drive[i] * std::sqrt(re[i] * re[i] + im[i] * im[i]);
+                const float gain = transfer<shape>(u) / std::max(u, 1.0e-12f) * drive[i] * level;
+                re[i] *= gain;
+                im[i] *= gain;
+            }
+        }
+    }
+
+    void BinSaturator::process(Spectrum& spectrum, const BinArray& drive, const SaturatorShape shape,
+                               const float levelDb, const BinRange range) noexcept
+    {
+        const float level = ApproxMath::fastDecibelsToGain(levelDb);
+        const auto run = [&]<SaturatorShape s>()
+        {
+            shapeBins<s>(spectrum.re.data(), spectrum.im.data(), drive.data(), level, range);
+        };
+        switch (shape)
+        {
+            case SaturatorShape::soft: run.template operator()<SaturatorShape::soft>(); break;
+            case SaturatorShape::tanh: run.template operator()<SaturatorShape::tanh>(); break;
+            case SaturatorShape::hard: run.template operator()<SaturatorShape::hard>(); break;
+            case SaturatorShape::linear: run.template operator()<SaturatorShape::linear>(); break;
+            case SaturatorShape::sine: run.template operator()<SaturatorShape::sine>(); break;
         }
     }
 }

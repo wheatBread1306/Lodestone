@@ -4,15 +4,14 @@ struct Params {
     lastBin : f32,
     lowX : f32,
     highX : f32,
-    gateDb : f32,
-    compDb : f32,
     lineHalfWidth : f32,
-    gateAlpha : f32,
-    compAlpha : f32,
     sidechainActive : f32,
     origin : vec2f,
     padding : vec2f,
-    colours : array<vec4f, 8>,
+    lineAlpha : vec4f,
+    lineCount : vec4f,          // points
+    colours : array<vec4f, 9>,
+    points : array<vec4f, 24>,
 }
 @group(0) @binding(0) var<uniform> params : Params;
 

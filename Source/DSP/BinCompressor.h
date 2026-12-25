@@ -23,7 +23,9 @@ namespace KeySnap
         void reset() noexcept;
 
         // detector: the main spectrum itself or the sidechain. Gain is 1 outside range.
-        void process(Spectrum& spectrum, const Spectrum& detector, const Settings& settings, BinRange range) noexcept;
+        // thresholdOffset: dB per bin, added to thresholdDb
+        void process(Spectrum& spectrum, const Spectrum& detector, const Settings& settings,
+                     const BinArray& thresholdOffset, BinRange range) noexcept;
 
         // linear, <= 1, without makeup
         [[nodiscard]] const BinArray& gains() const noexcept { return gain; }

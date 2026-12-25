@@ -21,7 +21,9 @@ struct ApiSettings final
     int compOn, compSidechain;
     float compThresholdDb, compRatio, compAttackMs, compReleaseMs, compMakeupDb;
     int satOn;
-    float driveDb, mix, outputDb;
+    float driveDb;
+    int satShape;
+    float satLevelDb, mix, outputDb;
 };
 
 KEYSNAP_API KeySnapEngine* ks_create(const double sampleRate, const int numChannels)
@@ -53,9 +55,27 @@ KEYSNAP_API void ks_settings(KeySnapEngine* e, const ApiSettings* s)
         .comp = {s->compThresholdDb, s->compRatio, s->compAttackMs, s->compReleaseMs, s->compMakeupDb},
         .satOn = s->satOn != 0,
         .driveDb = s->driveDb,
+        .satShape = static_cast<SaturatorShape>(s->satShape),
+        .satLevelDb = s->satLevelDb,
         .mix = s->mix,
         .outputDb = s->outputDb
     });
+}
+
+// counts: points per stage. points: maxPoints (position, dB) pairs per stage.
+KEYSNAP_API void ks_contours(KeySnapEngine* e, const int* counts, const float* points)
+{
+    Contours contours;
+    for (auto& contour : contours)
+    {
+        contour.count = *counts++;
+        for (auto& p : contour.points)
+        {
+            p = {points[0], points[1]};
+            points += 2;
+        }
+    }
+    e->setContours(contours);
 }
 
 KEYSNAP_API void ks_process(KeySnapEngine* e, float* left, float* right, const float* scLeft, const float* scRight,

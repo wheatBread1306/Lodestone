@@ -11,6 +11,9 @@ DLL = pathlib.Path(os.environ.get("KEYSNAP_DLL", ROOT / "cmake-build-presto-clan
 FP = ct.POINTER(ct.c_float)
 KEY, MIDI = 0, 1
 MAJOR, MINOR, HARMONIC_MINOR, MAJOR_PENTATONIC, MINOR_PENTATONIC, CHROMATIC = range(6)
+SOFT, TANH, HARD, LINEAR, SINE = range(5)
+GATE, COMP, SAT = range(3)
+MAX_POINTS = 16
 INPUT, OUTPUT, SIDECHAIN, GATE_GAIN, COMP_GAIN = range(5)
 MAX_BINS = 8193
 
@@ -21,13 +24,14 @@ class Settings(ct.Structure):
                 ("compOn", ct.c_int), ("compSidechain", ct.c_int),
                 ("compThresholdDb", ct.c_float), ("compRatio", ct.c_float), ("compAttackMs", ct.c_float),
                 ("compReleaseMs", ct.c_float), ("compMakeupDb", ct.c_float),
-                ("satOn", ct.c_int), ("driveDb", ct.c_float), ("mix", ct.c_float), ("outputDb", ct.c_float)]
+                ("satOn", ct.c_int), ("driveDb", ct.c_float), ("satShape", ct.c_int), ("satLevelDb", ct.c_float),
+                ("mix", ct.c_float), ("outputDb", ct.c_float)]
 
 
 # Everything bypassed
 NEUTRAL = dict(mode=KEY, root=0, scale=MAJOR, amount=0.0, lowHz=20.0, highHz=20000.0, gateDb=-120.0,
                compOn=0, compSidechain=0, compThresholdDb=0.0, compRatio=4.0, compAttackMs=20.0, compReleaseMs=150.0,
-               compMakeupDb=0.0, satOn=0, driveDb=0.0, mix=1.0, outputDb=0.0)
+               compMakeupDb=0.0, satOn=0, driveDb=0.0, satShape=0, satLevelDb=0.0, mix=1.0, outputDb=0.0)
 
 
 def _load():
@@ -42,6 +46,7 @@ def _load():
         "ks_note_off": (None, [ct.c_void_p, ct.c_int]),
         "ks_held_mask": (ct.c_int, [ct.c_void_p]),
         "ks_settings": (None, [ct.c_void_p, ct.POINTER(Settings)]),
+        "ks_contours": (None, [ct.c_void_p, ct.POINTER(ct.c_int), FP]),
         "ks_process": (None, [ct.c_void_p, FP, FP, FP, FP, ct.c_int]),
         "ks_feed_active": (None, [ct.c_void_p, ct.c_int]),
         "ks_feed_read": (ct.c_int, [ct.c_void_p, ct.c_int, FP]),
@@ -82,6 +87,15 @@ class Engine:
     def set(self, **changes):
         self.values = {**getattr(self, "values", NEUTRAL), **changes}
         lib.ks_settings(self.handle, ct.byref(Settings(**self.values)))
+
+    def contours(self, lines):
+        """lines: {stage: [(Hz, dB), ...]}, from 20 Hz to 20 kHz."""
+        counts, points = (ct.c_int * 3)(2, 2, 2), np.zeros((3, MAX_POINTS, 2), np.float32)
+        points[:, 1, 0] = 1
+        for stage, line in lines.items():
+            counts[stage] = len(line)
+            points[stage, :len(line)] = [(np.log10(hz / 20) / 3, level) for hz, level in line]
+        lib.ks_contours(self.handle, counts, pointer(points))
 
     def note_on(self, note):
         lib.ks_note_on(self.handle, note)

@@ -11,12 +11,12 @@ namespace KeySnap
         constexpr float timeConstantSeconds = 0.02f;
 
         void gateBins(float* const __restrict re, float* const __restrict im, float* const __restrict gain,
-                      const float thresholdPower, const float smoothing, const BinRange range) noexcept
+                      const float* const __restrict thresholdPower, const float smoothing, const BinRange range) noexcept
         {
             for (int i = range.begin; i < range.end; ++i)
             {
                 const float power = re[i] * re[i] + im[i] * im[i];
-                const float target = power >= thresholdPower ? 1.0f : 0.0f;
+                const float target = power >= thresholdPower[i] ? 1.0f : 0.0f;
                 const float g = gain[i] + smoothing * (target - gain[i]);
                 gain[i] = g;
                 re[i] *= g;
@@ -38,19 +38,16 @@ namespace KeySnap
         activeRange = {};
     }
 
-    void SpectralGate::process(Spectrum& spectrum, const float thresholdDb, const BinRange range) noexcept
+    void SpectralGate::process(Spectrum& spectrum, const BinArray& thresholdPower, const BinRange range) noexcept
     {
-        const BinRange wanted = thresholdDb <= offDecibels ? BinRange{} : range;
-
         // reset only bins that left the range since the last frame
         float* const __restrict g = gain.data();
-        if (activeRange.begin < wanted.begin)
-            std::fill(g + activeRange.begin, g + std::min(activeRange.end, wanted.begin), 1.0f);
-        if (activeRange.end > wanted.end)
-            std::fill(g + std::max(activeRange.begin, wanted.end), g + activeRange.end, 1.0f);
-        activeRange = wanted;
+        if (activeRange.begin < range.begin)
+            std::fill(g + activeRange.begin, g + std::min(activeRange.end, range.begin), 1.0f);
+        if (activeRange.end > range.end)
+            std::fill(g + std::max(activeRange.begin, range.end), g + activeRange.end, 1.0f);
+        activeRange = range;
 
-        const float thresholdPower = ApproxMath::precise_exp2(thresholdDb * 0.3321928095f);
-        gateBins(spectrum.re.data(), spectrum.im.data(), g, thresholdPower, smoothing, wanted);
+        gateBins(spectrum.re.data(), spectrum.im.data(), g, thresholdPower.data(), smoothing, range);
     }
 }

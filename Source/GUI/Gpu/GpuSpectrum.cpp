@@ -9,23 +9,25 @@ namespace Gpu
 {
     namespace
     {
-        enum Colour : size_t { background, inputFill, removed, sidechain, output, compBand, gateLine, compLine, numColours };
+        enum Colour : size_t { background, inputFill, removed, sidechain, output, compBand, gateLine, compLine, satLine, numColours };
 
         // Matches Params in the shader
         struct ParamsData final
         {
             float width, height, binHz, lastBin;
-            float lowX, highX, gateDb, compDb;
-            float lineHalfWidth, gateAlpha, compAlpha, sidechainActive;
+            float lowX, highX, lineHalfWidth, sidechainActive;
             float originX, originY;
             std::array<float, 2> padding;
+            std::array<float, 4> lineAlpha, lineCount;
             std::array<std::array<float, 4>, numColours> colours;
+            std::array<std::array<Gui::ContourLine::Point, KeySnap::Contour::maxPoints>, KeySnap::numStages> points;
         };
 
         constexpr std::uint64_t binStride = static_cast<std::uint64_t>(KeySnap::padded(KeySnap::maxBins));
         constexpr std::uint64_t binArrays = 5;
         constexpr auto columnsFormat = WGPUTextureFormat_RGBA32Float;
 
+        static_assert(sizeof(ParamsData) == (5 + numColours + 24) * 4 * sizeof(float), "keep in sync with Params");
         static_assert(binStride == 8200, "keep in sync with stride in spectrum_columns.wgsl");
         static_assert(Gui::SpectrumScale::outsideRangeGain == 0.35f, "keep in sync with spectrum_draw.wgsl");
     }
@@ -133,17 +135,24 @@ namespace Gpu
             .lastBin = static_cast<float>(frame.layout.bins() - 1),
             .lowX = SpectrumScale::positionOf(state.lowHz) * width,
             .highX = SpectrumScale::positionOf(state.highHz) * width,
-            .gateDb = state.gateDb,
-            .compDb = state.compDb,
             .lineHalfWidth = SpectrumScale::lineHalfWidth * state.uiScale * job.scale,
-            .gateAlpha = state.gateOn ? 1.0f : SpectrumScale::inactiveLineAlpha,
-            .compAlpha = state.compOn ? 1.0f : SpectrumScale::inactiveLineAlpha,
             .sidechainActive = frame.sidechainActive ? 1.0f : 0.0f,
             .originX = static_cast<float>(job.area.getX()),
             .originY = static_cast<float>(job.area.getY()),
             .padding = {},
-            .colours = {}
+            .lineAlpha = {},
+            .lineCount = {},
+            .colours = {},
+            .points = {}
         };
+        for (size_t i = 0; i < state.lines.size(); ++i)
+        {
+            const auto& line = state.lines[i];
+            p.lineAlpha[i] = line.alpha;
+            p.lineCount[i] = static_cast<float>(line.count);
+            for (size_t k = 0; k < static_cast<size_t>(line.count); ++k)
+                p.points[i][k] = {line.points[k].x * p.width, line.points[k].y * p.height};
+        }
         const auto set = [&p](const Colour index, const juce::Colour c)
         {
             p.colours[index] = {c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue(), 1.0f};
@@ -156,6 +165,7 @@ namespace Gpu
         set(compBand, Colours::compBand);
         set(gateLine, Colours::gateLine);
         set(compLine, Colours::compLine);
+        set(satLine, Colours::satLine);
         wgpuQueueWriteBuffer(queue, params.get(), 0, &p, sizeof(p));
     }
 }

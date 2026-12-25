@@ -42,6 +42,7 @@ namespace KeySnap
             gates[c].prepare(layout);
             compressors[c].prepare(layout);
         }
+        contourMap.prepare(layout);
         reset();
     }
 
@@ -164,19 +165,24 @@ namespace KeySnap
         if (useSidechain)
             stft.analyseSidechain(sidechainSpectra);
 
+        static_cast<void>(contourFeed.pull());
+        contourMap.update(contourFeed.readBuffer(), settings.gateDb, settings.driveDb);
+        const BinRange gateRange = settings.gateDb > SpectralGate::offDecibels ? range : BinRange{};
+
         for (size_t c = 0; c < channels; ++c)
         {
             Spectrum& spectrum = mainSpectra[c];
-            gates[c].process(spectrum, settings.gateDb, range);
+            gates[c].process(spectrum, contourMap.gatePower(), gateRange);
             snappers[c].process(spectrum, snap);
             if (settings.compOn)
             {
                 if (!compWasOn)
                     compressors[c].reset();
-                compressors[c].process(spectrum, useSidechain ? sidechainSpectra[c] : spectrum, settings.comp, range);
+                compressors[c].process(spectrum, useSidechain ? sidechainSpectra[c] : spectrum, settings.comp,
+                                       contourMap.compOffset(), range);
             }
             if (settings.satOn)
-                BinSaturator::process(spectrum, settings.driveDb, range);
+                BinSaturator::process(spectrum, contourMap.drive(), settings.satShape, settings.satLevelDb, range);
         }
         compWasOn = settings.compOn;
 

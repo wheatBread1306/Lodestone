@@ -39,6 +39,11 @@ public:
     [[nodiscard]] KeySnap::SpectrumFeed& spectrumFeed() noexcept { return engine.feed(); }
     [[nodiscard]] KeySnap::NoteMask targetMask() const noexcept;
 
+    // Saved with the state. Not for the audio thread.
+    [[nodiscard]] KeySnap::Contours getContours() const;
+    std::uint32_t setContour(KeySnap::Stage stage, const KeySnap::Contour& contour);    // returns the new version
+    [[nodiscard]] std::uint32_t contourVersion() const noexcept { return version.load(std::memory_order_acquire); }
+
     juce::AudioProcessorValueTreeState apvts{*this, nullptr, "KeySnap", Parameters::createParameterLayout()};
 
 protected:
@@ -51,15 +56,21 @@ private:
 
         const std::atomic<float> &mode, &root, &scale, &rangeLow, &rangeHigh, &amount, &gateThreshold,
                                  &compOn, &compSidechain, &compThreshold, &compRatio, &compAttack, &compRelease,
-                                 &compMakeup, &satOn, &satDrive, &mix, &output;
+                                 &compMakeup, &satOn, &satDrive, &satShape, &satLevel, &mix, &output;
     };
 
     [[nodiscard]] KeySnap::KeySnapEngine::Settings readSettings() const noexcept;
     void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void handleMidi(const juce::MidiMessage& message) noexcept;
+    std::uint32_t publishContours();
 
     RawParameters raw{apvts};
     KeySnap::KeySnapEngine engine;
+
+    // State can be restored off the message thread. The audio thread never takes this lock.
+    juce::CriticalSection contourLock;
+    KeySnap::Contours contours{};
+    std::atomic<std::uint32_t> version{0};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeySnapAudioProcessor)
 };
