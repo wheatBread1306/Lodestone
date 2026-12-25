@@ -5,19 +5,20 @@
 
 #include <algorithm>
 #include <array>
+#include <tuple>
 
 namespace Gpu
 {
     namespace
     {
-        enum Colour : size_t { background, gated, silhouette, band, bandEdge, zeroLine, line, numColours };
+        enum Colour : size_t { background, gated, silhouette, band, bandEdge, zeroLine, line, heat, numColours = heat + 4 };
 
         // Matches Params in the shader
         struct ParamsData final
         {
             float width, height, originX, originY;
             float lowX, highX, zeroY, zeroHalfWidth;
-            float lineHalfWidth, lineCount, bandEdgeWidth, padding;
+            float lineHalfWidth, lineCount, bandEdgeWidth, useHeat;
             std::array<std::array<float, 4>, numColours> colours;
             std::array<std::array<float, 2>, KeySnap::Contour::maxPoints> points;
             std::array<Gui::ToneState::Levels, 3> levels;
@@ -25,6 +26,8 @@ namespace Gpu
 
         static_assert(sizeof(ParamsData) == (3 + numColours + 8 + 180) * 4 * sizeof(float), "keep in sync with Params");
         static_assert(Gui::ToneScale::outsideRangeGain == 0.45f, "keep in sync with tone.wgsl");
+        static_assert(Gui::ToneScale::heatOffset == 1.3f && Gui::ToneScale::heatSlope == 1.6f, "keep in sync with tone.wgsl");
+        static_assert(std::tuple_size_v<decltype(Gui::Colours::heat)> == 4, "keep in sync with tone.wgsl");
     }
 
     void ToneRenderer::create(webgpu::Device& device, const WGPUTextureFormat format)
@@ -61,19 +64,20 @@ namespace Gpu
         p.originY = static_cast<float>(job.area.getY());
         p.lowX = state.low * width;
         p.highX = state.high * width;
-        p.zeroY = state.lineZero * height;
-        p.zeroHalfWidth = state.showZero ? std::max(0.5f, 0.5f * scale) : -1.0f;
+        p.zeroY = 0.5f * height;
+        p.zeroHalfWidth = std::max(0.5f, 0.5f * scale);
         p.lineHalfWidth = ToneScale::lineHalfWidth * scale;
         p.lineCount = static_cast<float>(state.line.count);
         p.bandEdgeWidth = ToneScale::bandEdge * scale;
         for (size_t k = 0; k < static_cast<size_t>(state.line.count); ++k)
-            p.points[k] = {state.line.points[k].position * width, (state.lineZero + ToneScale::heightOf(state.line.points[k].decibels)) * height};
+            p.points[k] = {state.line.points[k].position * width, ToneScale::lineHeightOf(state.line.points[k].decibels) * height};
         const std::array sources{&state.input, &state.kept, &state.reduction};
         for (size_t curve = 0; curve < sources.size(); ++curve)
             for (size_t i = 0; i < p.levels[curve].size(); ++i)
                 p.levels[curve][i] = (*sources[curve])[i] * height;
 
-        const auto set = [&p](const Colour index, const juce::Colour c)
+        p.useHeat = state.heat ? 1.0f : 0.0f;
+        const auto set = [&p](const size_t index, const juce::Colour c)
         {
             p.colours[index] = {c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue(), 1.0f};
         };
@@ -84,6 +88,8 @@ namespace Gpu
         set(bandEdge, Colours::accent);
         set(zeroLine, Colours::zeroLine);
         set(line, Colours::text);
+        for (size_t i = 0; i < Colours::heat.size(); ++i)
+            set(heat + i, Colours::heat[i]);
         wgpuQueueWriteBuffer(device.getQueue(), params.get(), 0, &p, sizeof(p));
     }
 

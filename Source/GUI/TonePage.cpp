@@ -194,13 +194,11 @@ namespace Gui
         };
         for (const int db : {0, -24, -48, -72, -96})
             label(juce::String(db), ToneScale::heightOf(static_cast<float>(db)), 0.0f, 37.0f, juce::Justification::centredRight);
-        if (current == Stage::sat)      // Contour scale
-        {
-            g.setFont(font(10.0f, scale));
-            g.setColour(Colours::text);
-            for (const int db : {24, 0, -24})
-                label((db > 0 ? "+" : "") + juce::String(db), 0.5f + ToneScale::heightOf(static_cast<float>(db)), 881.0f, 19.0f, juce::Justification::centredLeft);
-        }
+        // Contour scale
+        g.setFont(font(10.0f, scale));
+        g.setColour(Colours::text);
+        for (const int db : {24, 0, -24})
+            label((db > 0 ? "+" : "") + juce::String(db), ToneScale::lineHeightOf(static_cast<float>(db)), 881.0f, 19.0f, juce::Justification::centredLeft);
         for (size_t i = 0; i < names.size(); ++i)
         {
             const bool chosen = i == static_cast<size_t>(current);

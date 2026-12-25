@@ -117,8 +117,8 @@ HEADING = {"Gate": (66, 400), "Comp": (276, 400), "Sat": (650, 400)}
 KEY = [44 + 836 * (n + 0.5) / 12 for n in range(12)]
 
 
-def graph(hz, level, zero=-48):
-    return 44 + 836 * np.log10(hz / 20) / 3, 64 - 270 * (zero + level) / 96
+def graph(hz, level):
+    return 44 + 836 * np.log10(hz / 20) / 3, 64 + 270 * (0.5 - level / 96)
 
 
 def note_on(note):
@@ -288,20 +288,31 @@ class EditorTest(unittest.TestCase):
 
     def test_threshold_and_line_are_independent(self):
         p = self.tone(compThreshold=-40)
-        p.drag(graph(500, 0, -40), graph(500, 20, -40))
+        p.drag(graph(500, 0), graph(500, 20))
         self.assertPoints(p, 1, [(20, 0), (500, 20), (20000, 0)])
         before = p.contour(1)
         p.drag((300, 438), (340, 438))
         self.assertAlmostEqual(p.get("compThreshold"), -24, delta=0.2)
         np.testing.assert_array_equal(p.contour(1), before)
-        p.drag(graph(500, 20, -24), graph(500, 10, -24))
+        p.drag(graph(500, 20), graph(500, 10))
         self.assertPoints(p, 1, [(20, 0), (500, 10), (20000, 0)])
 
-    def test_points_outside_the_graph(self):
-        p = self.tone(compThreshold=0)
-        p.set_contour(1, [(0, 0), (0.5, 40), (1, 0)])
-        p.drag(graph(632.5, -4, 0), graph(632.5, -24, 0))
-        self.assertPoints(p, 1, [(20, 0), (632.5, -20), (20000, 0)])
+    def test_threshold_moves_nothing_in_the_graph(self):
+        from PIL import Image
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            for stage, names in (("Gate", ["gateThreshold"]), ("Comp", ["compThreshold"]), ("Sat", ["satDrive"])):
+                pictures = []
+                for value in (0.2, 0.8):
+                    low, high = dict(gateThreshold=(-120, 0), compThreshold=(-80, 0), satDrive=(0, 48))[names[0]]
+                    p = self.tone(**{names[0]: low + (high - low) * value})
+                    p.click(HEADING[stage])
+                    p.double_click(graph(500, 12))
+                    path = f"{folder}/{stage}{value}.png"
+                    p.snapshot(path)
+                    with Image.open(path) as image:
+                        pictures.append(np.array(image.convert("RGB"))[44:372])
+                np.testing.assert_array_equal(*pictures, stage)
 
     def test_at_most_16_points(self):
         p = self.tone(compThreshold=-48)

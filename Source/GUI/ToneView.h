@@ -21,13 +21,18 @@ namespace Gui
         void updateColumns(const ToneState& state, float pixelScale);
         void blend(juce::Colour colour) noexcept;
         void blendBetween(juce::Colour colour, const std::vector<float>& top, const std::vector<float>& bottom, float y) noexcept;
+        void blendKept(float y) noexcept;
 
         juce::Image target;
         // per column: y in pixels, and brightness
         std::vector<float> inputTop, keptTop, bandBottom, bandInner, lineY, lineTop, lineBottom, above, below, shade;
+        std::vector<float> keptRed, keptGreen, keptBlue;
         std::vector<float> red, green, blue, coverage;      // one row
     };
 
+    /**
+     * Levels and contour of the selected stage. The contour is an offset to Threshold (Drive for Sat).
+     */
     class ToneView final : public juce::Component
     {
     public:
@@ -59,12 +64,11 @@ namespace Gui
         [[nodiscard]] juce::Point<float> pointPosition(int point) const;
         [[nodiscard]] int findPoint(juce::Point<float> position) const;     // -1 if none
         [[nodiscard]] float distanceToLine(juce::Point<float> position) const;
-        [[nodiscard]] juce::String valueText(float decibels) const;
         [[nodiscard]] float toPosition(float x) const { return std::clamp(x / static_cast<float>(std::max(getWidth(), 1)), 0.0f, 1.0f); }
-        [[nodiscard]] float toDecibels(float y) const { return state.lineDecibelsAt(y / static_cast<float>(std::max(getHeight(), 1))); }
+        [[nodiscard]] float toDecibels(float y) const { return ToneScale::lineDecibelsAt(y / static_cast<float>(std::max(getHeight(), 1))); }
 
         KeySnapAudioProcessor& processor;
-        const std::atomic<float> &gateThreshold, &compThreshold, &satDrive, &rangeLow, &rangeHigh;
+        const std::atomic<float> &rangeLow, &rangeHigh;
         KeySnap::Contours contours;
         KeySnap::Stage selected = KeySnap::Stage::comp;
         ToneState state;

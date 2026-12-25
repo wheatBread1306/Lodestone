@@ -2,6 +2,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
+
 namespace Gui
 {
     namespace Colours
@@ -20,6 +22,7 @@ namespace Gui
         inline const juce::Colour silhouetteGated{0xff262a30};  // removed by the gate
         inline const juce::Colour reduction{0xff335898};
         inline const juce::Colour zeroLine{0xff474d56};
+        inline const std::array heat{juce::Colour{0xff2b3a78}, juce::Colour{0xff7a3f96}, juce::Colour{0xffcf4f63}, juce::Colour{0xfff2954a}};
 
         inline const juce::Colour whiteKeyOff{0xff474d56}, blackKeyOff{0xff0d0e10};
         inline const juce::Colour whiteKeyOn{0xfff2f4f7}, blackKeyOn{0xffc9d0da};

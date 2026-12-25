@@ -27,6 +27,13 @@ namespace Gui
         }
 
         [[nodiscard]] constexpr float heightOf(const float db) noexcept { return db * (-1.0f / rangeDb); }
+
+        inline constexpr float heatOffset = 1.3f, heatSlope = 1.6f;
+        [[nodiscard]] constexpr float heatOf(const float height) noexcept { return std::clamp(heatOffset - heatSlope * height, 0.0f, 1.0f); }
+
+        // +/-48 dB around the centre; independent of Threshold and Drive
+        [[nodiscard]] constexpr float lineHeightOf(const float db) noexcept { return 0.5f + heightOf(db); }
+        [[nodiscard]] constexpr float lineDecibelsAt(const float height) noexcept { return (0.5f - height) * rangeDb; }
     }
 
     // Shared by the GPU and JUCE renderers. Coordinates are 0..1 of the graph.
@@ -36,20 +43,13 @@ namespace Gui
         using Levels = std::array<float, static_cast<size_t>(numLevels)>;
 
         Levels input{}, kept{};
-        Levels reduction{};
+        Levels reduction{};             // Comp only, from the top
+        bool heat = false;
 
         KeySnap::Contour line{};        // y in dB
-        float lineZero = 0.0f;
-        bool showZero = false;
         float low = 0.0f, high = 1.0f;  // low <= high
         float uiScale = 1.0f;
 
         bool operator==(const ToneState&) const = default;
-
-        [[nodiscard]] constexpr float lineHeightOf(const float db) const noexcept
-        {
-            return std::clamp(lineZero + ToneScale::heightOf(db), 0.0f, 1.0f);
-        }
-        [[nodiscard]] constexpr float lineDecibelsAt(const float height) const noexcept { return (lineZero - height) * ToneScale::rangeDb; }
     };
 }
