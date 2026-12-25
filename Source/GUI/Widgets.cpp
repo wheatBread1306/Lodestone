@@ -203,8 +203,9 @@ namespace Gui
         fillRounded(g, area.withX(left).withWidth(thumbWidth), 2.0f * scale);
     }
 
-    Switch::Switch(juce::RangedAudioParameter& p, juce::String labelText)
-        : label(std::move(labelText)), attachment(p, [this](const float v) { on = v > 0.5f; repaint(); })
+    Switch::Switch(juce::RangedAudioParameter& p, juce::String labelText, const float onValue)
+        : label(std::move(labelText)), valueWhenOn(onValue),
+          attachment(p, [this](const float v) { on = v > valueWhenOn - 0.5f && v < valueWhenOn + 0.5f; repaint(); })
     {
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
         attachment.sendInitialUpdate();
@@ -230,7 +231,7 @@ namespace Gui
     void Switch::mouseDown(const juce::MouseEvent& e)
     {
         if (e.mods.isLeftButtonDown())
-            attachment.setValueAsCompleteGesture(on ? 0.0f : 1.0f);
+            attachment.setValueAsCompleteGesture(on ? 0.0f : valueWhenOn);
     }
 
     SegmentedChoice::SegmentedChoice(juce::AudioParameterChoice& p)

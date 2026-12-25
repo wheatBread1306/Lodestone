@@ -129,14 +129,19 @@ namespace Gui
           compMakeup(get(p, Parameters::COMP_MAKEUP_ID), "Makeup"),
           satDrive(get(p, Parameters::SAT_DRIVE_ID), "Drive"),
           satLevel(get(p, Parameters::SAT_LEVEL_ID), "Level"),
+          gateOn(get(p, Parameters::GATE_ON_ID), {}),
           compOn(get(p, Parameters::COMP_ON_ID), {}),
           compSidechain(get(p, Parameters::COMP_SIDECHAIN_ID), "Sidechain"),
           satOn(get(p, Parameters::SAT_ON_ID), {}),
+          gateDelta(get(p, Parameters::DELTA_ID), "Delta", 1.0f),
+          compDelta(get(p, Parameters::DELTA_ID), "Delta", 2.0f),
+          satDelta(get(p, Parameters::DELTA_ID), "Delta", 3.0f),
           satShape(static_cast<juce::AudioParameterChoice&>(get(p, Parameters::SAT_SHAPE_ID)))
     {
         setOpaque(true);
         for (auto* c : std::initializer_list<juce::Component*>{&graph, &range, &gateThreshold, &compThreshold, &compRatio, &compAttack, &compRelease,
-                                                               &compMakeup, &satDrive, &satLevel, &compOn, &compSidechain, &satOn, &satShape})
+                                                               &compMakeup, &satDrive, &satLevel, &gateOn, &compOn, &compSidechain, &satOn, &satShape,
+                                                               &gateDelta, &compDelta, &satDelta})
             addAndMakeVisible(*c);
         graph.onSelect = [this](const Stage stage) { selected(stage); };
         selected(current);
@@ -156,9 +161,9 @@ namespace Gui
             for (auto* w : others)
                 w->setBackground(colour);
         };
-        mark(Stage::gate, {&gateThreshold}, {});
-        mark(Stage::comp, {&compThreshold, &compRatio, &compAttack, &compRelease, &compMakeup}, {&compOn, &compSidechain});
-        mark(Stage::sat, {&satDrive, &satLevel}, {&satOn, &satShape});
+        mark(Stage::gate, {&gateThreshold}, {&gateOn, &gateDelta});
+        mark(Stage::comp, {&compThreshold, &compRatio, &compAttack, &compRelease, &compMakeup}, {&compOn, &compSidechain, &compDelta});
+        mark(Stage::sat, {&satDrive, &satLevel}, {&satOn, &satShape, &satDelta});
         repaint();
     }
 
@@ -236,6 +241,10 @@ namespace Gui
         place(satDrive, {632.0f, first, 116.0f, height});
         place(satLevel, {764.0f, first, 116.0f, height});
         place(satShape, {632.0f, second, 248.0f, 58.0f});
+        place(gateOn, {94.0f, 336.0f, 30.0f, 20.0f});
+        place(gateDelta, {128.0f, 336.0f, 76.0f, 20.0f});
+        place(compDelta, {376.0f, 336.0f, 80.0f, 20.0f});
+        place(satDelta, {800.0f, 336.0f, 80.0f, 20.0f});
         place(compOn, {312.0f, 336.0f, 30.0f, 20.0f});
         place(compSidechain, {462.0f, 336.0f, 120.0f, 20.0f});
         place(satOn, {670.0f, 336.0f, 30.0f, 20.0f});

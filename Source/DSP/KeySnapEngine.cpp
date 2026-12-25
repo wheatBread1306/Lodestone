@@ -34,6 +34,42 @@ namespace KeySnap
         }
     }
 
+    namespace
+    {
+        void copyBins(const Spectrum& source, Spectrum& dest, const int bins) noexcept
+        {
+            std::copy_n(source.re.data(), bins, dest.re.data());
+            std::copy_n(source.im.data(), bins, dest.im.data());
+        }
+
+        // delta -= after
+        void subtract(const Spectrum& after, Spectrum& delta, const int bins) noexcept
+        {
+            const float* const __restrict re = after.re.data();
+            const float* const __restrict im = after.im.data();
+            float* const __restrict deltaRe = delta.re.data();
+            float* const __restrict deltaIm = delta.im.data();
+            for (int i = 0; i < bins; ++i)
+            {
+                deltaRe[i] -= re[i];
+                deltaIm[i] -= im[i];
+            }
+        }
+
+        // delta *= 1 - gain
+        void keepRemoved(const BinArray& gain, Spectrum& delta, const int bins) noexcept
+        {
+            const float* const __restrict g = gain.data();
+            float* const __restrict re = delta.re.data();
+            float* const __restrict im = delta.im.data();
+            for (int i = 0; i < bins; ++i)
+            {
+                re[i] *= 1.0f - g[i];
+                im[i] *= 1.0f - g[i];
+            }
+        }
+    }
+
     void KeySnapEngine::prepare(const double sampleRate, const int numChannels) noexcept
     {
         layout = FftLayout::forSampleRate(sampleRate);
@@ -83,6 +119,8 @@ namespace KeySnap
     StftFrame::Gains KeySnapEngine::targetGains() const noexcept
     {
         const float output = ApproxMath::fastDecibelsToGain(settings.outputDb);
+        if (settings.delta != Delta::off)
+            return {.wet = output, .dry = 0.0f};
         return {.wet = output * settings.mix, .dry = output * (1.0f - settings.mix)};
     }
 
@@ -176,12 +214,18 @@ namespace KeySnap
             const Spectrum& detector = useSidechain ? sidechainSpectra[c] : spectrum;
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->gateInput);
+            if (settings.delta == Delta::gate)
+                copyBins(spectrum, deltaSpectrum, bins);
             gates[c].process(spectrum, contourMap.gatePower(), gateRange);
+            if (settings.delta == Delta::gate)
+                subtract(spectrum, deltaSpectrum, bins);
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->snapInput);
             snappers[c].process(spectrum, snap);
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->compInput);
+            if (settings.delta == Delta::comp)
+                copyBins(spectrum, deltaSpectrum, bins);
             if (settings.compOn)
             {
                 if (!compWasOn)
@@ -192,10 +236,24 @@ namespace KeySnap
             }
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->compOutput);
+            if (settings.delta == Delta::comp)
+            {
+                if (settings.compOn)
+                    keepRemoved(compressors[c].gains(), deltaSpectrum, bins);
+                else
+                    subtract(spectrum, deltaSpectrum, bins);
+            }
+            if (settings.delta == Delta::sat)
+                copyBins(spectrum, deltaSpectrum, bins);
             if (settings.satOn)
                 BinSaturator::process(spectrum, contourMap.drive(), settings.satShape, settings.satLevelDb, range);
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->satOutput);
+            if (settings.delta == Delta::sat)
+                subtract(spectrum, deltaSpectrum, bins);
+            // Later stages still run, so the display and their state stay valid
+            if (settings.delta != Delta::off)
+                copyBins(deltaSpectrum, spectrum, bins);
         }
         compWasOn = settings.compOn;
 

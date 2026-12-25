@@ -25,12 +25,13 @@ namespace Gui
 
         juce::Image target;
         // per column: y in pixels, and brightness
-        std::vector<float> inputTop, shapeTop, bandBottom, bandInner, outlineTop, outlineBottom, lineY, lineTop, lineBottom, above, below, shade;
+        std::vector<float> inputTop, shapeTop, differenceTop, differenceBottom, bandBottom, bandInner, outlineTop, outlineBottom, lineY, lineTop, lineBottom, above, below, shade;
         std::vector<float> red, green, blue, coverage;      // one row
     };
 
     /**
      * Levels and contour of the selected stage. The contour is an offset to Threshold (Drive for Sat).
+     * Click the line to add a point, double-click elsewhere, right-click to remove.
      */
     class ToneView final : public juce::Component
     {

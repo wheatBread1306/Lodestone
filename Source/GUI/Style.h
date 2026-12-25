@@ -18,7 +18,7 @@ namespace Gui
 
         inline const juce::Colour silhouette{0xff4b5460};
         inline const juce::Colour silhouetteGated{0xff262a30};  // removed by the gate
-        inline const juce::Colour reduction{0xff335898};
+        inline const juce::Colour reduction{0xff335898};        // gain reduction, and the Sat difference
         inline const juce::Colour zeroLine{0xff474d56};
 
         inline const juce::Colour whiteKeyOff{0xff474d56}, blackKeyOff{0xff0d0e10};

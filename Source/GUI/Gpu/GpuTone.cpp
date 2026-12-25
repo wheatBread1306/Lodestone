@@ -18,12 +18,14 @@ namespace Gpu
             float width, height, originX, originY;
             float lowX, highX, zeroY, zeroHalfWidth;
             float lineHalfWidth, lineCount, bandEdgeWidth, outlineHalfWidth;
+            float difference;
+            std::array<float, 3> padding;
             std::array<std::array<float, 4>, numColours> colours;
             std::array<std::array<float, 2>, KeySnap::Contour::maxPoints> points;
             std::array<Gui::ToneState::Levels, 3> levels;
         };
 
-        static_assert(sizeof(ParamsData) == (3 + numColours + 8 + 180) * 4 * sizeof(float), "keep in sync with Params");
+        static_assert(sizeof(ParamsData) == (4 + numColours + 8 + 180) * 4 * sizeof(float), "keep in sync with Params");
         static_assert(Gui::ToneScale::outsideRangeGain == 0.45f, "keep in sync with tone.wgsl");
     }
 
@@ -70,6 +72,7 @@ namespace Gpu
         p.lineCount = static_cast<float>(state.line.count);
         p.bandEdgeWidth = ToneScale::bandEdge * scale;
         p.outlineHalfWidth = gate ? -1.0f : ToneScale::outlineHalfWidth * scale;
+        p.difference = state.stage == KeySnap::Stage::sat ? 1.0f : 0.0f;
         for (size_t k = 0; k < static_cast<size_t>(state.line.count); ++k)
             p.points[k] = {state.line.points[k].position * width, lane.lineHeightOf(state.line.points[k].decibels) * height};
         const std::array sources{&state.input, &state.shape, &state.reduction};

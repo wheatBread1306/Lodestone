@@ -25,13 +25,13 @@ class Settings(ct.Structure):
                 ("compThresholdDb", ct.c_float), ("compRatio", ct.c_float), ("compAttackMs", ct.c_float),
                 ("compReleaseMs", ct.c_float), ("compMakeupDb", ct.c_float),
                 ("satOn", ct.c_int), ("driveDb", ct.c_float), ("satShape", ct.c_int), ("satLevelDb", ct.c_float),
-                ("mix", ct.c_float), ("outputDb", ct.c_float)]
+                ("mix", ct.c_float), ("outputDb", ct.c_float), ("delta", ct.c_int)]
 
 
 # Everything bypassed
 NEUTRAL = dict(mode=KEY, root=0, scale=MAJOR, amount=0.0, lowHz=20.0, highHz=20000.0, gateDb=-120.0,
                compOn=0, compSidechain=0, compThresholdDb=0.0, compRatio=4.0, compAttackMs=20.0, compReleaseMs=150.0,
-               compMakeupDb=0.0, satOn=0, driveDb=0.0, satShape=0, satLevelDb=0.0, mix=1.0, outputDb=0.0)
+               compMakeupDb=0.0, satOn=0, driveDb=0.0, satShape=0, satLevelDb=0.0, mix=1.0, outputDb=0.0, delta=0)
 
 
 def _load():

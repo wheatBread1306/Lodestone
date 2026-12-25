@@ -539,5 +539,31 @@ class DisplayTest(unittest.TestCase):
         self.assertGreater(reduction.max(), 5)
 
 
+class DeltaTest(unittest.TestCase):
+    """delta + stage output = stage input."""
+    STAGES = {1: dict(gateDb=-45.0), 2: dict(compOn=1, compThresholdDb=-50.0), 3: dict(satOn=1, driveDb=12.0, satShape=SINE)}
+
+    def run_engine(self, **settings):
+        x = np.random.default_rng(12).uniform(-0.5, 0.5, (2, 40000)).astype(np.float32)
+        with Engine(48000, **settings) as e:
+            return e.process(x)
+
+    def test_sum_is_the_input(self):
+        dry = self.run_engine()
+        for stage, settings in self.STAGES.items():
+            with self.subTest(stage):
+                delta = self.run_engine(delta=stage, mix=0.3, **settings)      # Mix is ignored
+                self.assertGreater(np.abs(delta).max(), 0.01)
+                np.testing.assert_allclose(delta + self.run_engine(**settings), dry, atol=2e-6)
+
+    def test_makeup_and_later_stages_are_left_out(self):
+        comp = self.run_engine(delta=2, **self.STAGES[2])
+        np.testing.assert_array_equal(self.run_engine(delta=2, compMakeupDb=12.0, **self.STAGES[2], **self.STAGES[3]), comp)
+
+    def test_stage_off_is_silent(self):
+        for stage in self.STAGES:
+            self.assertEqual(np.abs(self.run_engine(delta=stage)).max(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

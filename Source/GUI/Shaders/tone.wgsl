@@ -10,6 +10,10 @@ struct Params {
     lineCount : f32,            // points
     bandEdge : f32,
     outlineHalfWidth : f32,     // negative = no outline
+    difference : f32,           // 1 = fill between input and output
+    padding0 : f32,
+    padding1 : f32,
+    padding2 : f32,
     colours : array<vec4f, 8>,  // background, input, output, band, band edge, 0 dB line, contour, outline
     points : array<vec4f, 8>,   // 16 points, two per element
     levels : array<vec4f, 180>, // input, output, reduction: 240 values each
@@ -71,7 +75,10 @@ fn fs(@builtin(position) pos : vec4f) -> @location(0) vec4f {
 
     var c = params.colours[0].rgb;
     c = mix(c, params.colours[1].rgb, below(p, levelAt(0, p.x)));
-    c = mix(c, params.colours[2].rgb, below(p, levelAt(1, p.x)));
+    let entered = levelAt(0, p.x);
+    let left = levelAt(1, p.x);
+    c = mix(c, params.colours[2].rgb, below(p, left));
+    c = mix(c, params.colours[3].rgb, params.difference * below(p, min(entered, left)) * above(p, max(entered, left)));
     c = mix(c, params.colours[7].rgb, clamp(params.outlineHalfWidth + 0.5 - curveDistance(0, p), 0.0, 1.0));
     c = mix(c, params.colours[4].rgb, above(p, band));
     c = mix(c, params.colours[3].rgb, above(p, band - params.bandEdge));

@@ -27,6 +27,7 @@ struct ApiSettings final
     float driveDb;
     int satShape;
     float satLevelDb, mix, outputDb;
+    int delta;
 };
 
 KEYSNAP_API KeySnapEngine* ks_create(const double sampleRate, const int numChannels)
@@ -60,6 +61,7 @@ KEYSNAP_API void ks_settings(KeySnapEngine* e, const ApiSettings* s)
         .driveDb = s->driveDb,
         .satShape = static_cast<SaturatorShape>(s->satShape),
         .satLevelDb = s->satLevelDb,
+        .delta = static_cast<Delta>(s->delta),
         .mix = s->mix,
         .outputDb = s->outputDb
     });

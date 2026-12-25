@@ -54,9 +54,9 @@ private:
     {
         explicit RawParameters(const juce::AudioProcessorValueTreeState& state);
 
-        const std::atomic<float> &mode, &root, &scale, &rangeLow, &rangeHigh, &amount, &gateThreshold,
+        const std::atomic<float> &mode, &root, &scale, &rangeLow, &rangeHigh, &amount, &gateOn, &gateThreshold,
                                  &compOn, &compSidechain, &compThreshold, &compRatio, &compAttack, &compRelease,
-                                 &compMakeup, &satOn, &satDrive, &satShape, &satLevel, &mix, &output;
+                                 &compMakeup, &satOn, &satDrive, &satShape, &satLevel, &delta, &mix, &output;
     };
 
     [[nodiscard]] KeySnap::KeySnapEngine::Settings readSettings() const noexcept;

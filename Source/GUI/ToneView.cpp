@@ -27,7 +27,7 @@ namespace Gui
     {
         const auto width = static_cast<size_t>(target.getWidth());
         const float fullHeight = static_cast<float>(target.getHeight());
-        for (auto* v : {&inputTop, &shapeTop, &bandBottom, &bandInner, &outlineTop, &outlineBottom, &lineY, &lineTop, &lineBottom, &above, &below, &shade, &red, &green, &blue, &coverage})
+        for (auto* v : {&inputTop, &shapeTop, &differenceTop, &differenceBottom, &bandBottom, &bandInner, &outlineTop, &outlineBottom, &lineY, &lineTop, &lineBottom, &above, &below, &shade, &red, &green, &blue, &coverage})
             v->resize(width);
         std::fill(above.begin(), above.end(), 0.0f);
         std::fill(below.begin(), below.end(), fullHeight);
@@ -43,6 +43,8 @@ namespace Gui
             const auto at = [&](const ToneState::Levels& v) { return (v[i] + (v[i + 1] - v[i]) * (n - static_cast<float>(i))) * fullHeight; };
             inputTop[x] = at(state.input);
             shapeTop[x] = at(state.shape);
+            differenceTop[x] = std::min(inputTop[x], shapeTop[x]);
+            differenceBottom[x] = std::max(inputTop[x], shapeTop[x]);
             bandBottom[x] = at(state.reduction);
             bandInner[x] = bandBottom[x] - ToneScale::bandEdge * pixelScale;
             lineY[x] = std::clamp(lane.lineHeightOf(state.line.at(position)) * fullHeight, half, fullHeight - half);
@@ -112,6 +114,8 @@ namespace Gui
             if (gate)
                 blendBetween(Colours::silhouetteGated, inputTop, below, y);
             blendBetween(gate ? Colours::accent : Colours::silhouette, shapeTop, below, y);
+            if (state.stage == Stage::sat)
+                blendBetween(Colours::reduction, differenceTop, differenceBottom, y);
             if (!gate)
                 blendBetween(Colours::textDim, outlineTop, outlineBottom, y);
             blendBetween(Colours::accent, above, bandBottom, y);

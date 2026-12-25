@@ -147,6 +147,22 @@ class PluginTest(unittest.TestCase):
             y = p.process(x, bypassed=True)
         np.testing.assert_array_equal(y[:, 8192:], x[:, 4096:-4096])     # skips the bypass crossfade
 
+    def test_bypass_ignores_delta(self):
+        x = np.random.default_rng(1).uniform(-1, 1, (2, 40000)).astype(np.float32)
+        with Plugin(gateThreshold=-40, delta=1) as p:
+            p.process(x)
+            y = p.process(x, bypassed=True)
+        np.testing.assert_array_equal(y[:, 8192:], x[:, 4096:-4096])
+
+    def test_gate_switch(self):
+        x = np.random.default_rng(1).uniform(-0.1, 0.1, (2, 40000)).astype(np.float32)
+        outputs = []
+        for settings in (dict(gateThreshold=-30, gateOn=0), dict(), dict(gateThreshold=-30)):
+            with Plugin(amount=0, **settings) as p:
+                outputs.append(p.process(x))
+        np.testing.assert_array_equal(outputs[0], outputs[1])
+        self.assertGreater(np.abs(outputs[2] - outputs[1]).max(), 0.01)
+
     def test_bypass_switches_smoothly(self):
         x = np.full((2, 20480), 0.5, np.float32)
         with Plugin(output=-24) as p:
@@ -340,6 +356,14 @@ class EditorTest(unittest.TestCase):
         self.assertEqual([len(p.contour(s)) for s in range(3)], [3, 2, 3])
         p.double_click(graph(2000, -40, "Gate"))
         self.assertEqual([len(p.contour(s)) for s in range(3)], [4, 2, 3])
+
+    def test_switches(self):
+        p = self.tone()
+        p.click((108, 398))
+        self.assertEqual(p.get("gateOn"), 0)
+        for x, wanted in ((190, 1), (442, 2), (866, 3), (866, 0)):      # only one at a time
+            p.click((x, 398))
+            self.assertEqual(p.get("delta"), wanted)
 
     def test_values(self):
         p = self.tone(compThreshold=-40, satOn=0)

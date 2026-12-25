@@ -60,6 +60,7 @@ KeySnapAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorVa
       rangeLow(*s.getRawParameterValue(Parameters::RANGE_LOW_ID)),
       rangeHigh(*s.getRawParameterValue(Parameters::RANGE_HIGH_ID)),
       amount(*s.getRawParameterValue(Parameters::AMOUNT_ID)),
+      gateOn(*s.getRawParameterValue(Parameters::GATE_ON_ID)),
       gateThreshold(*s.getRawParameterValue(Parameters::GATE_THRESHOLD_ID)),
       compOn(*s.getRawParameterValue(Parameters::COMP_ON_ID)),
       compSidechain(*s.getRawParameterValue(Parameters::COMP_SIDECHAIN_ID)),
@@ -72,6 +73,7 @@ KeySnapAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorVa
       satDrive(*s.getRawParameterValue(Parameters::SAT_DRIVE_ID)),
       satShape(*s.getRawParameterValue(Parameters::SAT_SHAPE_ID)),
       satLevel(*s.getRawParameterValue(Parameters::SAT_LEVEL_ID)),
+      delta(*s.getRawParameterValue(Parameters::DELTA_ID)),
       mix(*s.getRawParameterValue(Parameters::MIX_ID)),
       output(*s.getRawParameterValue(Parameters::OUTPUT_ID))
 {
@@ -128,7 +130,7 @@ KeySnap::KeySnapEngine::Settings KeySnapAudioProcessor::readSettings() const noe
         .amount = value(raw.amount) * 0.01f,
         .lowHz = value(raw.rangeLow),
         .highHz = value(raw.rangeHigh),
-        .gateDb = value(raw.gateThreshold),
+        .gateDb = isOn(raw.gateOn) ? value(raw.gateThreshold) : KeySnap::SpectralGate::offDecibels,
         .compOn = isOn(raw.compOn),
         .compSidechain = isOn(raw.compSidechain),
         .comp = {
@@ -142,6 +144,7 @@ KeySnap::KeySnapEngine::Settings KeySnapAudioProcessor::readSettings() const noe
         .driveDb = value(raw.satDrive),
         .satShape = static_cast<KeySnap::SaturatorShape>(index(raw.satShape)),
         .satLevelDb = value(raw.satLevel),
+        .delta = static_cast<KeySnap::Delta>(index(raw.delta)),
         .mix = value(raw.mix) * 0.01f,
         .outputDb = value(raw.output)
     };
@@ -167,6 +170,7 @@ void KeySnapAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 void KeySnapAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     auto settings = readSettings();
+    settings.delta = KeySnap::Delta::off;
     settings.mix = 0.0f;
     settings.outputDb = 0.0f;
     engine.setSettings(settings);

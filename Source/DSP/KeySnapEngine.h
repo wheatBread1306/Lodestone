@@ -14,6 +14,8 @@
 
 namespace KeySnap
 {
+    enum class Delta { off, gate, comp, sat };
+
     // Whole signal path, JUCE-free. Too large for the stack.
     class KeySnapEngine final
     {
@@ -32,6 +34,7 @@ namespace KeySnap
             float driveDb = 0.0f;
             SaturatorShape satShape = SaturatorShape::soft;
             float satLevelDb = 0.0f;
+            Delta delta = Delta::off;
             float mix = 1.0f;
             float outputDb = 0.0f;
         };
@@ -93,6 +96,7 @@ namespace KeySnap
         std::array<SpectralGate, static_cast<size_t>(maxChannels)> gates;
         std::array<BinCompressor, static_cast<size_t>(maxChannels)> compressors;
         ChannelSpectra mainSpectra, sidechainSpectra;
+        Spectrum deltaSpectrum;     // reused per channel
 
         TripleBuffer<Contours> contourFeed;
         ContourMap contourMap;

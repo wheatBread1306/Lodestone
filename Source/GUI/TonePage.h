@@ -49,7 +49,7 @@ namespace Gui
         ToneView graph;
         RangeBar range;
         StackedValue gateThreshold, compThreshold, compRatio, compAttack, compRelease, compMakeup, satDrive, satLevel;
-        Switch compOn, compSidechain, satOn;
+        Switch gateOn, compOn, compSidechain, satOn, gateDelta, compDelta, satDelta;
         ShapeChooser satShape;
         KeySnap::Stage current = KeySnap::Stage::comp;
         float scale = 1.0f;

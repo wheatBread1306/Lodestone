@@ -17,6 +17,7 @@ namespace Parameters
     inline constexpr auto RANGE_LOW_ID = "rangeLow";
     inline constexpr auto RANGE_HIGH_ID = "rangeHigh";
     inline constexpr auto AMOUNT_ID = "amount";
+    inline constexpr auto GATE_ON_ID = "gateOn";
     inline constexpr auto GATE_THRESHOLD_ID = "gateThreshold";
     inline constexpr auto COMP_ON_ID = "compOn";
     inline constexpr auto COMP_SIDECHAIN_ID = "compSidechain";
@@ -29,6 +30,7 @@ namespace Parameters
     inline constexpr auto SAT_DRIVE_ID = "satDrive";
     inline constexpr auto SAT_SHAPE_ID = "satShape";
     inline constexpr auto SAT_LEVEL_ID = "satLevel";
+    inline constexpr auto DELTA_ID = "delta";
     inline constexpr auto MIX_ID = "mix";
     inline constexpr auto OUTPUT_ID = "output";
 
@@ -129,6 +131,7 @@ namespace Parameters
         layout.add(makeFloat({RANGE_LOW_ID, "Low", logRange(20.0f, 20000.0f), 20.0f, "Hz"}));
         layout.add(makeFloat({RANGE_HIGH_ID, "High", logRange(20.0f, 20000.0f), 20000.0f, "Hz"}));
         layout.add(makeFloat({AMOUNT_ID, "Amount", linearRange(0.0f, 100.0f), 100.0f, "%"}));
+        layout.add(std::make_unique<Bool>(pid(GATE_ON_ID), "Gate", true));
         layout.add(makeFloat({GATE_THRESHOLD_ID, "Gate Threshold", linearRange(-120.0f, 0.0f), -120.0f, "dB"}));
 
         layout.add(std::make_unique<Bool>(pid(COMP_ON_ID), "Comp", false));
@@ -146,6 +149,8 @@ namespace Parameters
                                             juce::StringArray{"Soft", "Tanh", "Hard", "Linear", "Sine"}, 0));
         layout.add(makeFloat({SAT_LEVEL_ID, "Level", linearRange(-48.0f, 0.0f), 0.0f, "dB"}));
 
+        // KeySnap::Delta order
+        layout.add(std::make_unique<Choice>(pid(DELTA_ID), "Delta", juce::StringArray{"Off", "Gate", "Comp", "Sat"}, 0));
         layout.add(makeFloat({MIX_ID, "Mix", linearRange(0.0f, 100.0f), 100.0f, "%"}));
         layout.add(makeFloat({OUTPUT_ID, "Output", linearRange(-24.0f, 12.0f), 0.0f, "dB"}));
         return layout;
