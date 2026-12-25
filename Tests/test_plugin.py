@@ -112,7 +112,7 @@ class Plugin:
 
 
 # Positions in the 900 x 560 editor
-TAB = {"Snap": (266, 25), "Tone": (329, 25)}
+TAB = {"Snap": (243, 25), "Tone": (306, 25)}
 HEADING = {"Gate": (66, 400), "Comp": (276, 400), "Sat": (650, 400)}
 KEY = [44 + 836 * (n + 0.5) / 12 for n in range(12)]
 
