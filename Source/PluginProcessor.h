@@ -6,6 +6,8 @@
 #include "Parameters/PluginParameters.h"
 #include "Presets/PresetBank.h"
 
+#include <optional>
+
 class LodestoneAudioProcessor final : public juce::AudioProcessor,
                                       private juce::AudioProcessorValueTreeState::Listener
 {
@@ -49,6 +51,8 @@ public:
     [[nodiscard]] std::uint32_t contourVersion() const noexcept { return version.load(std::memory_order_acquire); }
 
     [[nodiscard]] PresetBank& presets() noexcept { return presetBank; }
+
+    std::optional<Lodestone::Stage> openedStage;       // chosen by the user on the Tone page. Not saved; message thread only.
 
     juce::AudioProcessorValueTreeState apvts{*this, nullptr, "Lodestone", Parameters::createParameterLayout()};
 

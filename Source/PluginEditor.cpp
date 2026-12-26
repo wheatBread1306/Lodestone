@@ -118,6 +118,7 @@ LodestoneAudioProcessorEditor::LodestoneAudioProcessorEditor(LodestoneAudioProce
     addAndMakeVisible(snapPage);
     addChildComponent(tonePage);
     addChildComponent(about);
+    presetBar.onLoad = [this] { tonePage.openStage(); };
     name.onClick = [this] { showNameMenu(); };
     tabs.onSelect = [this](const int index)
     {

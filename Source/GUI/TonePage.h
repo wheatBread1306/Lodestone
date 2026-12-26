@@ -41,11 +41,15 @@ namespace Gui
         void resized() override;
         void mouseMove(const juce::MouseEvent& e) override;
         void mouseDown(const juce::MouseEvent& e) override;
+        void visibilityChanged() override;
+        // The stage the user last chose in this instance, else the first one that is on, else Gate
+        void openStage();
 
     private:
         void selected(Lodestone::Stage stage);
         [[nodiscard]] int columnAt(juce::Point<int> position) const;    // -1 if none
 
+        LodestoneAudioProcessor& processor;
         ToneView graph;
         RangeBar range;
         StackedValue gateThreshold, compThreshold, compRatio, compAttack, compRelease, compMakeup, satDrive, satLevel;

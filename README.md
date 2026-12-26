@@ -57,7 +57,7 @@ Snap and all three stages leave everything outside it untouched.
 
 | Stage | Control | Range | Default |
 | --- | --- | ---: | ---: |
-| Gate (on) | Threshold | -inf to 0 dB | -inf |
+| Gate (off) | Threshold | -inf to 0 dB | -inf |
 | Comp (off) | Threshold | -80 to 0 dB | 0 dB |
 | | Ratio | 1:1 to 20:1 | 4:1 |
 | | Attack | 1 to 200 ms | 20 ms |
@@ -89,7 +89,7 @@ latency.
 The read-only `Factory` folder has presets that show one component each, with the
 others off: Init (Snap), Gate Only, Comp Only, Comp Sidechain (needs a sidechain
 input), Sat Only (Soft) and Sat Fold (Sine). Every preset but Init draws a line;
-click a stage on the Tone page to see its line.
+the Tone page opens on the first stage that is on, or on the one you last clicked.
 
 Click the logo or the name to change the window size.
 

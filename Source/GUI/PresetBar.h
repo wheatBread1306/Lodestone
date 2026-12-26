@@ -3,6 +3,7 @@
 #include "../Presets/PresetBank.h"
 #include "Widgets.h"
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -18,6 +19,8 @@ namespace Gui
         void mouseExit(const juce::MouseEvent&) override { setHovered(Part::none); }
         void mouseDown(const juce::MouseEvent& e) override;
 
+        std::function<void()> onLoad;
+
     private:
         enum class Part { none, previous, name, next };
 
@@ -27,6 +30,7 @@ namespace Gui
         [[nodiscard]] Part partAt(int x) const;
         void setHovered(Part part);
         void showPresetMenu();
+        void loaded() { if (onLoad) onLoad(); }
         void save();
         void saveAs();
         void write(const juce::File& file);

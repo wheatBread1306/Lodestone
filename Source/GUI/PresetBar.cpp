@@ -97,7 +97,10 @@ namespace Gui
         if (part == Part::name)
             showPresetMenu();
         else
+        {
             bank.step(part == Part::next ? 1 : -1);
+            loaded();
+        }
         refresh();
     }
 
@@ -119,6 +122,8 @@ namespace Gui
             {
                 if (const auto& file = files[static_cast<size_t>(id - 1)]; !bank.load(file))
                     tell("Could not read \"" + file.getFileName() + "\". The sound was not changed.");
+                else
+                    loaded();
             }
             else if (id == first)
                 save();
@@ -131,7 +136,10 @@ namespace Gui
                     tell("Could not open the preset folder.");
             }
             else
+            {
                 bank.loadInit();
+                loaded();
+            }
             refresh();
         });
     }

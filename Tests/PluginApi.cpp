@@ -148,6 +148,12 @@ LODESTONE_API void kp_mouse(Host* h, const float x, const float y, const float t
     }
 }
 
+LODESTONE_API void kp_close_editor(Host* h)
+{
+    h->clicked = nullptr;
+    h->editor.reset();
+}
+
 // \r = Enter, \x1b = Esc
 LODESTONE_API void kp_type(Host* h, const char* text)
 {

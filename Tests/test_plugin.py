@@ -42,6 +42,7 @@ def _load():
             ("kp_close_menus", ct.c_int, []),
             ("kp_choose_in_menu", ct.c_int, [ct.c_int]),
             ("kp_snapshot_menu", ct.c_int, [ct.c_char_p, ct.c_float, ct.c_int]),
+            ("kp_close_editor", None, [host]),
             ("kp_editor_width", ct.c_int, [host]),
             ("kp_editor_height", ct.c_int, [host]),
             ("kp_snapshot", None, [host, ct.c_char_p, ct.c_float]),
@@ -202,7 +203,7 @@ class PluginTest(unittest.TestCase):
 
     def test_bypass_ignores_delta(self):
         x = np.random.default_rng(1).uniform(-1, 1, (2, 40000)).astype(np.float32)
-        with Plugin(gateThreshold=-40, delta=1) as p:
+        with Plugin(gateOn=1, gateThreshold=-40, delta=1) as p:
             p.process(x)
             y = p.process(x, bypassed=True)
         np.testing.assert_array_equal(y[:, 8192:], x[:, 4096:-4096])
@@ -221,7 +222,7 @@ class PluginTest(unittest.TestCase):
     def test_gate_switch(self):
         x = np.random.default_rng(1).uniform(-0.1, 0.1, (2, 40000)).astype(np.float32)
         outputs = []
-        for settings in (dict(gateThreshold=-30, gateOn=0), dict(), dict(gateThreshold=-30)):
+        for settings in (dict(gateThreshold=-30), dict(), dict(gateThreshold=-30, gateOn=1)):
             with Plugin(amount=0, **settings) as p:
                 outputs.append(p.process(x))
         np.testing.assert_array_equal(outputs[0], outputs[1])
@@ -338,12 +339,24 @@ class PluginTest(unittest.TestCase):
             self.assertEqual(Plugin.api.kp_target_mask(p.handle), 0)
 
 
+def shown_stage(p):
+    """On the Tone page. The panel of the shown stage is lighter."""
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as folder:
+        p.snapshot(f"{folder}/x.png")
+        with Image.open(f"{folder}/x.png") as image:
+            columns = [image.convert("RGB").getpixel((x, 500))[0] for x in (34, 244, 622)]
+    assert columns.count(max(columns)) == 1, columns
+    return columns.index(max(columns))
+
+
 class EditorTest(unittest.TestCase):
 
     def tone(self, **values):
         p = Plugin(**values)
         self.addCleanup(p.__exit__)
         p.click(TAB["Tone"])
+        p.click(HEADING["Comp"])
         return p
 
     def assertPoints(self, plugin, stage, expected):
@@ -433,10 +446,38 @@ class EditorTest(unittest.TestCase):
         p.double_click(graph(2000, -40, "Gate"))
         self.assertEqual([len(p.contour(s)) for s in range(3)], [4, 2, 3])
 
+    def opened(self, **values):
+        p = Plugin(**values)
+        self.addCleanup(p.__exit__)
+        p.click(TAB["Tone"])
+        return p
+
+    def test_opens_the_first_stage_that_is_on(self):
+        for values, stage in ((dict(), 0), (dict(satOn=1), 2), (dict(compOn=1, satOn=1), 1), (dict(gateOn=1, satOn=1), 0)):
+            self.assertEqual(shown_stage(self.opened(**values)), stage, values)
+
+    def test_opens_the_stage_chosen_in_this_instance(self):
+        p = self.opened(compOn=1)
+        p.api.kp_close_editor(p.handle)
+        p.set(compOn=0, satOn=1)                                        # nothing was chosen yet
+        p.click(TAB["Tone"])
+        self.assertEqual(shown_stage(p), 2)
+        p.click(HEADING["Comp"])
+        p.api.kp_close_editor(p.handle)
+        p.click(TAB["Tone"])
+        self.assertEqual(shown_stage(p), 1)
+        self.assertEqual(shown_stage(self.opened(satOn=1)), 2)           # other instances are not affected
+
+    def test_switching_a_stage_does_not_move_the_view(self):
+        p = self.opened(compOn=1, satOn=1)
+        p.set(compOn=0)
+        self.assertEqual(shown_stage(p), 1)
+
     def test_switches(self):
         p = self.tone()
-        p.click((108, 398))
         self.assertEqual(p.get("gateOn"), 0)
+        p.click((108, 398))
+        self.assertEqual(p.get("gateOn"), 1)
         for x, wanted in ((190, 1), (568, 2), (866, 3), (866, 0)):      # only one at a time
             p.click((x, 398))
             self.assertEqual(p.get("delta"), wanted)
@@ -577,6 +618,31 @@ class PresetTest(unittest.TestCase):
         self.assertEqual(q.preset_name(), "Größe 1.5")
         self.assertSound(q, SOUND, LINES)
         self.assertSound(q, dict(mode=0, root=2, scale=1), [])
+
+    def test_loading_opens_a_stage_that_is_on(self):
+        p = self.plugin()
+        for i, name in enumerate(("Comp", "Gate", "Sat")):
+            p.set(**{"gateOn": 0, "compOn": 0, "satOn": 0, name.lower() + "On": 1})
+            self.save(p, f"{name}.lodestone")
+        p.api.kp_preset_init(p.handle)
+        p.click(TAB["Tone"])
+        found = {}
+        for _ in range(len(FACTORY) + 5):
+            p.click((561, 32))
+            found[p.preset_name()] = shown_stage(p)
+        self.assertEqual({name: found[name] for name in ("Gate", "Comp", "Sat")}, {"Gate": 0, "Comp": 1, "Sat": 2})
+        self.assertEqual({name: found[name] for name in ("Gate Only", "Comp Only", "Sat Only")}, {"Gate Only": 0, "Comp Only": 1, "Sat Only": 2})
+
+    def test_projects_keep_the_gate_on(self):
+        """The gate was on by default up to 1.0.1"""
+        p, q = self.plugin(), self.plugin()
+        size = p.api.kp_get_state(p.handle, None, 0)
+        data = ct.create_string_buffer(size)
+        p.api.kp_get_state(p.handle, data, size)
+        self.assertIn(b'id="gateOn" value="0.0"', data.raw)             # defaults are saved too
+        p.set(gateOn=1)
+        p.api.kp_copy_state(p.handle, q.handle)
+        self.assertEqual(q.get("gateOn"), 1)
 
     def test_modified_mark(self):
         p = self.filled()
