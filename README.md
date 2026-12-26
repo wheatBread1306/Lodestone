@@ -38,6 +38,7 @@ stays where it is. Tuning is fixed at A4 = 440 Hz.
 | Control | Range | Default | Description |
 | --- | ---: | ---: | --- |
 | Key / MIDI | | Key | Take the notes from a key or from held MIDI notes |
+| HQ / Live | | HQ | Live has 1/8 of the latency (see [Signal flow](#signal-flow)) |
 | Root | C to B | C | Click a key on the keyboard, or the key name |
 | Scale | 6 scales | Major | Major, Minor, Harmonic Minor, Major Pentatonic, Minor Pentatonic, Chromatic |
 | Amount | 0 to 100 % | 100 % | How far each partial moves towards its note |
@@ -82,7 +83,8 @@ Mix (0 to 100 %) and Output (-24 to +12 dB) are at the top of both pages.
 
 Presets are `.lodestone` files in `Documents/Lodestone/Presets`. Your own go in
 the `User` folder, and subfolders appear as submenus. A preset does not store
-Key / MIDI, Root or Scale, so loading one keeps the song's key.
+Key / MIDI, HQ / Live, Root or Scale, so loading one keeps the song's key and the
+latency.
 
 Click the logo or the name to change the window size.
 
