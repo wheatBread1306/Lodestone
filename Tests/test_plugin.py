@@ -546,6 +546,29 @@ class EditorTest(unittest.TestCase):
             p.click((58, 520))
             self.assertEqual(p.api.kp_close_menus(), 1)
 
+    @unittest.skipUnless(sys.platform == "win32", "pumps Windows messages")
+    def test_logos_are_drawn_at_every_size(self):
+        from PIL import Image
+        def drawn(p, x, y, side):
+            s = p.api.kp_editor_width(p.handle) / 900
+            with tempfile.TemporaryDirectory() as folder:
+                p.snapshot(f"{folder}/x.png")
+                with Image.open(f"{folder}/x.png") as image:
+                    area = image.convert("RGB").crop([round(v * s) for v in (x, y, x + side, y + side)])
+            return max(high - low for low, high in area.getextrema()) > 40
+        widths = set()
+        for change in range(-220, 420, 27):
+            with Plugin() as p:
+                p.drag((895, 555), (895 + change, 555 + change * 560 / 900))
+                width = p.api.kp_editor_width(p.handle)
+                widths.add(width)
+                self.assertTrue(drawn(p, 9.5, 20, 24), width)
+                p.click((21 * width / 900, 32 * width / 900))
+                self.assertEqual(p.api.kp_choose_in_menu(-1), 1)
+                pump()
+                self.assertTrue(drawn(p, 402, 112, 96), width)
+        self.assertGreater(len(widths), 15)
+
     def test_snap_page(self):
         with Plugin() as p:
             p.click((KEY[2], 430))
