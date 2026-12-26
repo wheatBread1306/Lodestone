@@ -5,6 +5,8 @@
 #include "../Util/FiniteCheck.h"
 #include "../Util/PlainXml.h"
 
+#include <FactoryPresets.h>
+
 #include <algorithm>
 #include <utility>
 
@@ -37,8 +39,18 @@ void PresetBank::setFolder(const juce::File& newFolder)
     folder = newFolder;
     // Failure is reported when saving
     userFolder().createDirectory();
-    if (const auto init = initFile(); factoryFolder().createDirectory().wasOk() && !init.exists())
+    if (!factoryFolder().createDirectory().wasOk())
+        return;
+    if (const auto init = initFile(); !init.exists())
         juce::XmlElement(rootTag).writeTo(init);      // empty = all defaults
+    for (int i = 0; i < FactoryPresets::namedResourceListSize; ++i)
+    {
+        const auto* const name = FactoryPresets::namedResourceList[i];
+        const auto file = factoryFolder().getChildFile(FactoryPresets::getNamedResourceOriginalFilename(name));
+        int size = 0;
+        if (const auto* const data = FactoryPresets::getNamedResource(name, size); !file.exists())
+            file.replaceWithData(data, static_cast<size_t>(size));
+    }
 }
 
 juce::Array<juce::File> PresetBank::subfoldersOf(const juce::File& directory) const

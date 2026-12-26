@@ -161,8 +161,16 @@ juce_add_binary_data(LodestoneFonts
         Source/GUI/Logo/lodestone.ttf
 )
 
+file(GLOB LODESTONE_PRESETS CONFIGURE_DEPENDS Source/Presets/Factory/*.lodestone)
+juce_add_binary_data(LodestonePresets
+        HEADER_NAME FactoryPresets.h
+        NAMESPACE FactoryPresets
+        SOURCES ${LODESTONE_PRESETS}
+)
+
 target_link_libraries(Lodestone PRIVATE
         LodestoneFonts
+        LodestonePresets
         LodestoneShaders
         juce::juce_audio_processors
         juce::juce_audio_utils

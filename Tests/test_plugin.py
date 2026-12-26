@@ -2,6 +2,7 @@
 import ctypes as ct
 import os
 import pathlib
+import re
 import struct
 import sys
 import tempfile
@@ -534,6 +535,7 @@ SONG = dict(quality=1, mode=1, root=5, scale=3)
 SOUND = dict(rangeLow=100, rangeHigh=5000, amount=42.5, gateOn=0, gateThreshold=-60, compOn=1, compSidechain=1, compThreshold=-33.3,
              compRatio=7.5, compAttack=5, compRelease=321, compMakeup=3, satOn=1, satDrive=12, satShape=3, satLevel=-6, delta=2,
              mix=55.5, output=-4.5)
+FACTORY = sorted(f.stem for f in (ROOT / "Source/Presets/Factory").glob("*.lodestone"))
 LINES = [[(0, 3), (0.5, -20), (1, 5)], [(0, -48), (1, 48)], [(0, 0), (0.25, 24), (0.75, -24), (1, 1.5)]]
 
 
@@ -628,7 +630,7 @@ class PresetTest(unittest.TestCase):
     def test_folders_are_made_and_factory_is_read_only(self):
         p = self.filled()
         self.assertEqual(sorted(str(f.relative_to(self.folder)).replace("\\", "/") for f in self.folder.rglob("*")),
-                         ["Factory", "Factory/Init.lodestone", "User"])
+                         sorted(["Factory", "Factory/Init.lodestone", "User", *(f"Factory/{n}.lodestone" for n in FACTORY)]))
         init = (self.folder / "Factory/Init.lodestone").read_bytes()
         for name in ("Factory/Init.lodestone", "Factory/New.lodestone"):
             self.assertEqual(self.save(p, name), 0)
@@ -684,6 +686,31 @@ class PresetTest(unittest.TestCase):
         self.save(p, "../B.lodestone")                                  # chosen by the user
         self.assertEqual(p.api.kp_preset_can_overwrite(p.handle), 1)
 
+    def test_factory_presets(self):
+        p = self.plugin(**SONG)
+        self.assertGreater(len(FACTORY), 0)
+        rng = np.random.default_rng(0)
+        noise = np.repeat(rng.normal(0, 0.1, (1, RATE)), 2, axis=0)
+        for name in FACTORY:
+            with self.subTest(name):
+                source = (ROOT / f"Source/Presets/Factory/{name}.lodestone").read_bytes()
+                self.assertEqual((self.folder / f"Factory/{name}.lodestone").read_bytes(), source)
+                self.assertEqual(self.load(p, f"Factory/{name}.lodestone"), 1)
+                self.assertEqual(p.preset_name(), name)
+                self.assertSound(p, {**SONG, "delta": 0}, [])
+                items = dict(re.findall(r'id="(\w+)" value="([^"]+)"', source.decode()))
+                self.assertEqual(sorted(items), sorted(SOUND))
+                self.assertSound(p, {k: float(v) for k, v in items.items()}, [])
+                y = p.process(noise)[:, RATE // 2:]
+                self.assertLess(abs(10 * np.log10((y ** 2).mean() / 0.01)), 12)
+
+    def test_changed_factory_files_are_kept(self):
+        self.plugin()
+        file = self.folder / f"Factory/{FACTORY[0]}.lodestone"
+        file.write_text("<LodestonePreset/>")
+        self.plugin()
+        self.assertEqual(file.read_text(), "<LodestonePreset/>")
+
     def test_project_remembers_the_preset(self):
         p = self.filled()
         self.save(p, "Bass/A.lodestone")
@@ -702,7 +729,9 @@ class PresetTest(unittest.TestCase):
             self.save(p, name + ".lodestone")
         (self.folder / "A/Broken.lodestone").write_text("x")
         p.api.kp_preset_init(p.handle)
-        for at, names in ((561, ("U", "Z", "B 2", "B 10", "Init")), (351, ("B 10", "B 2", "Z", "U", "Init"))):
+        first = sorted([*FACTORY, "Init"], key=str.lower)
+        order = [*first[first.index("Init") + 1:], "U", "Z", "B 2", "B 10", *first[:first.index("Init") + 1]]
+        for at, names in ((561, order), (351, [*order[-2::-1], "Init"])):
             for name in names:
                 p.click((at, 32))
                 self.assertEqual(p.preset_name(), name)

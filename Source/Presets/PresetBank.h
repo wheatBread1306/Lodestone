@@ -24,7 +24,7 @@ public:
     [[nodiscard]] juce::File getFolder() const { return folder; }
     [[nodiscard]] juce::File userFolder() const { return folder.getChildFile("User"); }
     [[nodiscard]] bool isReadOnly(const juce::File& file) const { return file.isAChildOf(factoryFolder()); }
-    // Creates Factory, User and Factory/Init if missing
+    // Creates Factory, User and the factory presets if missing
     void setFolder(const juce::File& newFolder);
 
     // Sorted by name, Factory and User first
