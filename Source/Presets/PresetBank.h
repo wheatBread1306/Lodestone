@@ -20,16 +20,20 @@ public:
 
     explicit PresetBank(LodestoneAudioProcessor& p);
 
-    // <Documents>/Lodestone/Presets, or LODESTONE_PRESETS if set
+    // <application data>/WheatBreadPlugins/Lodestone/Presets, or LODESTONE_PRESETS if set
     [[nodiscard]] juce::File getFolder() const { return folder; }
     [[nodiscard]] juce::File userFolder() const { return folder.getChildFile("User"); }
     [[nodiscard]] bool isReadOnly(const juce::File& file) const { return file.isAChildOf(factoryFolder()); }
     // Creates Factory, User and the factory presets if missing
     void setFolder(const juce::File& newFolder);
+    [[nodiscard]] bool isFactoryWritten() const { return factoryWritten; }
+    // All but Factory. Does nothing if 'to' exists.
+    static void copyOwnPresets(const juce::File& from, const juce::File& to);
 
     // Sorted by name, Factory and User first
     [[nodiscard]] juce::Array<juce::File> subfoldersOf(const juce::File& directory) const;
-    [[nodiscard]] static juce::Array<juce::File> presetsIn(const juce::File& directory);
+    // Init is always first
+    [[nodiscard]] juce::Array<juce::File> presetsIn(const juce::File& directory) const;
     // Menu order
     [[nodiscard]] std::vector<juce::File> allPresets() const;
 
@@ -68,6 +72,7 @@ private:
     LodestoneAudioProcessor& processor;
     std::vector<juce::RangedAudioParameter*> parameters;    // stored in presets
     juce::File folder;
+    bool factoryWritten = false;
 
     // State can be restored off the message thread
     juce::CriticalSection lock;

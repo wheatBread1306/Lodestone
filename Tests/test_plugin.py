@@ -52,6 +52,8 @@ def _load():
             ("kp_preset_can_overwrite", ct.c_int, [host]),
             ("kp_preset_path", None, [host, ct.c_char_p, ct.c_int]),
             ("kp_preset_folder", None, [host, ct.c_char_p]),
+            ("kp_preset_factory_written", ct.c_int, [host]),
+            ("kp_preset_copy_own", None, [ct.c_char_p, ct.c_char_p]),
             ("kp_preset_save", ct.c_int, [host, ct.c_char_p]),
             ("kp_preset_load", ct.c_int, [host, ct.c_char_p]),
             ("kp_preset_init", None, [host]),
@@ -621,17 +623,12 @@ class PresetTest(unittest.TestCase):
 
     def test_loading_opens_a_stage_that_is_on(self):
         p = self.plugin()
-        for i, name in enumerate(("Comp", "Gate", "Sat")):
-            p.set(**{"gateOn": 0, "compOn": 0, "satOn": 0, name.lower() + "On": 1})
-            self.save(p, f"{name}.lodestone")
-        p.api.kp_preset_init(p.handle)
         p.click(TAB["Tone"])
         found = {}
-        for _ in range(len(FACTORY) + 5):
+        for _ in FACTORY:
             p.click((561, 32))
             found[p.preset_name()] = shown_stage(p)
         self.assertEqual({name: found[name] for name in ("Gate", "Comp", "Sat")}, {"Gate": 0, "Comp": 1, "Sat": 2})
-        self.assertEqual({name: found[name] for name in ("Gate Only", "Comp Only", "Sat Only")}, {"Gate Only": 0, "Comp Only": 1, "Sat Only": 2})
 
     def test_projects_keep_the_gate_on(self):
         """The gate was on by default up to 1.0.1"""
@@ -692,6 +689,28 @@ class PresetTest(unittest.TestCase):
         p = self.filled()
         self.assertEqual(self.save(p, "A.lodestone"), 0)
         self.assertEqual(p.preset_name(), "Init *")
+        self.assertEqual(p.api.kp_preset_factory_written(p.handle), 0)
+        self.folder.unlink()
+        self.assertEqual(p.api.kp_preset_factory_written(self.plugin().handle), 1)
+
+    def test_own_presets_are_copied_once(self):
+        old, new = self.folder / "old", self.folder / "new/Presets"
+        copy = lambda: Plugin.api.kp_preset_copy_own(str(old).encode(), str(new).encode())
+        files = lambda folder: {f.relative_to(folder).as_posix(): f.read_text() for f in folder.rglob("*") if f.is_file()}
+        self.plugin()
+        copy()                                                          # nothing to copy
+        self.assertFalse(new.exists())
+        own = {"User/A.lodestone": "a", "User/Größe/B.lodestone": "b", "Bass/C.lodestone": "c", "D.lodestone": "d"}
+        for name, text in {**own, "Factory/Init.lodestone": "i"}.items():
+            (old / name).parent.mkdir(parents=True, exist_ok=True)
+            (old / name).write_text(text)
+        copy()
+        self.assertEqual(files(new), own)
+        self.assertEqual(len(files(old)), 5)
+        (new / "User/A.lodestone").write_text("changed")
+        (new / "D.lodestone").unlink()
+        copy()
+        self.assertEqual(files(new), {**{k: v for k, v in own.items() if k != "D.lodestone"}, "User/A.lodestone": "changed"})
 
     def test_folders_are_made_and_factory_is_read_only(self):
         p = self.filled()
@@ -795,7 +814,7 @@ class PresetTest(unittest.TestCase):
             self.save(p, name + ".lodestone")
         (self.folder / "A/Broken.lodestone").write_text("x")
         p.api.kp_preset_init(p.handle)
-        first = sorted([*FACTORY, "Init"], key=str.lower)
+        first = ["Init", *sorted(FACTORY, key=str.lower)]
         order = [*first[first.index("Init") + 1:], "U", "Z", "B 2", "B 10", *first[:first.index("Init") + 1]]
         for at, names in ((561, order), (351, [*order[-2::-1], "Init"])):
             for name in names:

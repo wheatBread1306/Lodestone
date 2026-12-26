@@ -15,6 +15,21 @@ namespace
     constexpr auto rootTag = "LodestonePreset";
     constexpr auto presetProperty = "preset", modifiedProperty = "presetModified";
     constexpr int maxDepth = 8;     // stops on cyclic links
+
+    [[nodiscard]] juce::File defaultFolder()
+    {
+        auto data = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+       #if JUCE_MAC
+        data = data.getChildFile("Application Support");
+       #endif
+        return data.getChildFile("WheatBreadPlugins").getChildFile("Lodestone").getChildFile("Presets");
+    }
+
+    // Up to 1.0.1. Windows can block writing here.
+    [[nodiscard]] juce::File oldFolder()
+    {
+        return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Lodestone").getChildFile("Presets");
+    }
 }
 
 PresetBank::PresetBank(LodestoneAudioProcessor& p)
@@ -28,29 +43,45 @@ PresetBank::PresetBank(LodestoneAudioProcessor& p)
                 parameters.push_back(ranged);
 
     const auto path = juce::SystemStats::getEnvironmentVariable("LODESTONE_PRESETS", {});
-    setFolder(path.isNotEmpty() ? juce::File(path)
-                                : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-                                      .getChildFile("Lodestone").getChildFile("Presets"));
+    if (path.isEmpty())
+        copyOwnPresets(oldFolder(), defaultFolder());
+    setFolder(path.isNotEmpty() ? juce::File(path) : defaultFolder());
     setCurrent(initFile(), initSound());
+}
+
+void PresetBank::copyOwnPresets(const juce::File& from, const juce::File& to)
+{
+    if (to.exists() || !from.isDirectory())
+        return;
+    for (const auto& item : from.findChildFiles(juce::File::findFilesAndDirectories, false))
+    {
+        const auto target = to.getChildFile(item.getFileName());
+        if (item.isDirectory() && item.getFileName() != "Factory")
+            item.copyDirectoryTo(target);
+        else if (item.hasFileExtension(extension) && to.createDirectory().wasOk())
+            item.copyFileTo(target);
+    }
 }
 
 void PresetBank::setFolder(const juce::File& newFolder)
 {
     folder = newFolder;
+    factoryWritten = false;
     // Failure is reported when saving
     userFolder().createDirectory();
     if (!factoryFolder().createDirectory().wasOk())
         return;
-    if (const auto init = initFile(); !init.exists())
-        juce::XmlElement(rootTag).writeTo(init);      // empty = all defaults
+    const auto init = initFile();
+    bool written = init.exists() || juce::XmlElement(rootTag).writeTo(init);      // empty = all defaults
     for (int i = 0; i < FactoryPresets::namedResourceListSize; ++i)
     {
         const auto* const name = FactoryPresets::namedResourceList[i];
         const auto file = factoryFolder().getChildFile(FactoryPresets::getNamedResourceOriginalFilename(name));
         int size = 0;
         if (const auto* const data = FactoryPresets::getNamedResource(name, size); !file.exists())
-            file.replaceWithData(data, static_cast<size_t>(size));
+            written = file.replaceWithData(data, static_cast<size_t>(size)) && written;
     }
+    factoryWritten = written;
 }
 
 juce::Array<juce::File> PresetBank::subfoldersOf(const juce::File& directory) const
@@ -65,13 +96,16 @@ juce::Array<juce::File> PresetBank::subfoldersOf(const juce::File& directory) co
     return folders;
 }
 
-juce::Array<juce::File> PresetBank::presetsIn(const juce::File& directory)
+juce::Array<juce::File> PresetBank::presetsIn(const juce::File& directory) const
 {
     auto files = directory.findChildFiles(juce::File::findFiles | juce::File::ignoreHiddenFiles, false,
                                           juce::String("*") + extension);
-    std::ranges::sort(files, [](const juce::File& a, const juce::File& b)
+    const auto init = initFile();
+    std::ranges::sort(files, [&](const juce::File& a, const juce::File& b)
     {
-        return a.getFileName().compareNatural(b.getFileName()) < 0;
+        const bool first = a == init, second = b == init;
+        // Without the extension, or "Comp Sidechain" comes before "Comp"
+        return first != second ? first : a.getFileNameWithoutExtension().compareNatural(b.getFileNameWithoutExtension()) < 0;
     });
     return files;
 }

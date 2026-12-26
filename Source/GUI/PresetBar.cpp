@@ -26,7 +26,7 @@ namespace Gui
                     const bool filled = child.getNumItems() > 0;
                     menu.addSubMenu(sub.getFileName(), std::move(child), filled, nullptr, current.isAChildOf(sub));
                 }
-            for (const auto& file : PresetBank::presetsIn(directory))
+            for (const auto& file : bank.presetsIn(directory))
             {
                 files.push_back(file);
                 menu.addItem(static_cast<int>(files.size()), file.getFileNameWithoutExtension(), true, file == current);
@@ -108,6 +108,8 @@ namespace Gui
     {
         juce::PopupMenu menu;
         std::vector<juce::File> files;
+        if (!bank.isFactoryWritten())
+            menu.addItem(-1, "Factory presets could not be written", false);
         addPresets(menu, bank, bank.getFolder(), files, 0);
         const int first = static_cast<int>(files.size()) + 1;
         if (!files.empty())
