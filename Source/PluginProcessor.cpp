@@ -248,11 +248,13 @@ void LodestoneAudioProcessor::setStateInformation(const void* data, const int si
     const auto xml = readState(data, sizeInBytes, apvts.state.getType());
     if (xml == nullptr)
         return;
-    // JUCE reads "nan" as NaN, which would end up in array indices
-    for (auto* const item : xml->getChildIterator())
-        if (item->hasAttribute("value"))
-            item->setAttribute("value", static_cast<double>(Parameters::parseFloat(item->getStringAttribute("value"))));
-    apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    // Rebuilt from checked numbers: JUCE reads "nan" as NaN, which would end up in array indices, and repeated attributes would be saved again
+    juce::ValueTree state(apvts.state.getType());
+    for (const auto* const item : xml->getChildIterator())
+        if (item->hasAttribute("id") && item->hasAttribute("value"))
+            state.appendChild({"PARAM", {{"id", item->getStringAttribute("id")},
+                                         {"value", Parameters::parseFloat(item->getStringAttribute("value"))}}}, nullptr);
+    apvts.replaceState(state);
 
     Lodestone::Contours restored;
     for (size_t i = 0; i < restored.size(); ++i)

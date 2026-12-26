@@ -652,6 +652,13 @@ class PresetTest(unittest.TestCase):
             self.assertTrue(0 <= p.get("root") <= 11 and 0 <= p.get("mix") <= 100, bad)
             self.assertTrue(np.isfinite(p.process(stereo(sine(440, RATE, 0.2)))).all(), bad)
 
+    def test_repeated_attributes_in_a_session(self):
+        p, q = self.plugin(), self.plugin()
+        self.load_state(p, "<Lodestone>" + "".join(f'<PARAM id="{n}" value="1" value="nan"/>' for n in [*SONG, *SOUND]) + "</Lodestone>")
+        self.assertEqual([p.get(n) for n in ("root", "scale", "mix")], [1, 1, 1])
+        p.api.kp_copy_state(p.handle, q.handle)
+        self.assertSound(q, {n: p.get(n) for n in [*SONG, *SOUND]}, [])
+
     def test_dtd_and_deep_nesting_are_refused(self):
         p = self.filled()
         self.save(p, "A.lodestone")
