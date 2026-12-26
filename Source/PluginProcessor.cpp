@@ -2,8 +2,24 @@
 #include "Parameters/ContourText.h"
 #include "PluginEditor.h"
 #include "Util/FiniteCheck.h"
+#include "Util/PlainXml.h"
 
 #include <algorithm>
+
+namespace
+{
+    // getXmlFromBinary() without DTDs and deep nesting
+    std::unique_ptr<juce::XmlElement> readState(const void* const data, const int size, const juce::StringRef tag)
+    {
+        constexpr int header = 8;
+        constexpr juce::uint32 magic = 0x21324356;      // of copyXmlToBinary
+        const auto* const bytes = static_cast<const char*>(data);
+        if (size <= header || juce::ByteOrder::littleEndianInt(bytes) != magic)
+            return nullptr;
+        const auto length = static_cast<int>(juce::ByteOrder::littleEndianInt(bytes + 4));
+        return length > 0 ? PlainXml::parse(juce::String::fromUTF8(bytes + header, std::min(size - header, length)), tag) : nullptr;
+    }
+}
 
 LodestoneAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorValueTreeState& s)
     : quality(*s.getRawParameterValue(Parameters::QUALITY_ID)),
@@ -229,9 +245,13 @@ void LodestoneAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 
 void LodestoneAudioProcessor::setStateInformation(const void* data, const int sizeInBytes)
 {
-    const auto xml = getXmlFromBinary(data, sizeInBytes);
-    if (xml == nullptr || !xml->hasTagName(apvts.state.getType()))
+    const auto xml = readState(data, sizeInBytes, apvts.state.getType());
+    if (xml == nullptr)
         return;
+    // JUCE reads "nan" as NaN, which would end up in array indices
+    for (auto* const item : xml->getChildIterator())
+        if (item->hasAttribute("value"))
+            item->setAttribute("value", static_cast<double>(Parameters::parseFloat(item->getStringAttribute("value"))));
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
 
     Lodestone::Contours restored;

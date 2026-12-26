@@ -41,6 +41,7 @@ public:
     void step(int direction);
 
     [[nodiscard]] juce::File getCurrent() const;
+    [[nodiscard]] bool canOverwriteCurrent() const;     // false = Save has to ask for a file
     [[nodiscard]] juce::String getName() const;
     [[nodiscard]] bool isModified() const;
 
@@ -62,7 +63,7 @@ private:
     [[nodiscard]] Sound currentSound() const;
     [[nodiscard]] Sound initSound() const;
     void apply(const Sound& sound);
-    void setCurrent(const juce::File& file, std::optional<Sound> sound);
+    void setCurrent(const juce::File& file, std::optional<Sound> sound, bool canOverwrite = true);
 
     LodestoneAudioProcessor& processor;
     std::vector<juce::RangedAudioParameter*> parameters;    // stored in presets
@@ -71,5 +72,6 @@ private:
     // State can be restored off the message thread
     juce::CriticalSection lock;
     juce::File current;
+    bool overwritable = true;
     std::optional<Sound> reference;     // sound at the last load or save, if known
 };

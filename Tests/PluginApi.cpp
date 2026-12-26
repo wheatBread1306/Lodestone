@@ -221,6 +221,25 @@ LODESTONE_API void kp_copy_state(Host* from, Host* to)
     to->processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
 }
 
+// Raw bytes, as a host would pass them
+LODESTONE_API void kp_set_state(Host* h, const char* data, const int size) { h->processor.setStateInformation(data, size); }
+
+// Returns the size; copies only if it fits
+LODESTONE_API int kp_get_state(Host* h, char* dest, const int size)
+{
+    juce::MemoryBlock state;
+    h->processor.getStateInformation(state);
+    if (static_cast<int>(state.getSize()) <= size)
+        state.copyTo(dest, 0, state.getSize());
+    return static_cast<int>(state.getSize());
+}
+
+LODESTONE_API int kp_preset_can_overwrite(Host* h) { return h->processor.presets().canOverwriteCurrent() ? 1 : 0; }
+LODESTONE_API void kp_preset_path(Host* h, char* dest, const int size)
+{
+    h->processor.presets().getCurrent().getFullPathName().copyToUTF8(dest, static_cast<size_t>(size));
+}
+
 LODESTONE_API void kp_preset_folder(Host* h, const char* path) { h->processor.presets().setFolder(juce::File(juce::String::fromUTF8(path))); }
 LODESTONE_API int kp_preset_save(Host* h, const char* path) { return h->processor.presets().save(juce::File(juce::String::fromUTF8(path))); }
 LODESTONE_API int kp_preset_load(Host* h, const char* path) { return h->processor.presets().load(juce::File(juce::String::fromUTF8(path))); }
