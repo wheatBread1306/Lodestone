@@ -94,7 +94,7 @@ You need:
 
 - On Windows, Visual Studio with the C++ workload, a Windows SDK and the *C++ Clang tools for Windows* component
 - CMake 3.28 or later, and Ninja
-- Git and network access for the first configure, which downloads JUCE 9.0.0, [juce-webgpu](https://github.com/wheatBread1306/juce-webgpu) and wgpu-native
+- Git and network access for the first configure, which downloads JUCE 9.0.7, [juce-webgpu](https://github.com/wheatBread1306/juce-webgpu) and wgpu-native
 
 On Windows, run this from an *x64 Native Tools Command Prompt*:
 

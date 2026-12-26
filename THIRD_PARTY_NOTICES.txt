@@ -4,7 +4,7 @@ Lodestone uses the following third-party software.
 
 
 ================================================================
-JUCE 9.0.0 (https://juce.com)
+JUCE 9.0.7 (https://juce.com)
 ================================================================
 
 Used under the GNU Affero General Public License v3. The full text is in the LICENSE file.
