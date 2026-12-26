@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(Lodestone VERSION 1.0.1 LANGUAGES C CXX)
+project(Lodestone VERSION 1.0.2 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJCXX)
@@ -81,13 +81,13 @@ if(WIN32)
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
     add_compile_options(
             /utf-8 /arch:AVX2
-            "$<${LODESTONE_OPTIMISED}:/clang:-O3;/fp:fast;/GS-;/Gy;/Gw;-flto>"
+            "$<${LODESTONE_OPTIMISED}:/clang:-O3;/GS-;/Gy;/Gw;-flto>"
     )
     add_link_options(
             "$<${LODESTONE_OPTIMISED}:/OPT:REF;/OPT:ICF;/opt:lldlto=3;/opt:lldltojobs=all;/INCREMENTAL:NO>"
     )
 else()
-    add_compile_options("$<${LODESTONE_OPTIMISED}:-O3;-ffast-math;-flto>")
+    add_compile_options("$<${LODESTONE_OPTIMISED}:-O3;-flto>")
     add_link_options("$<${LODESTONE_OPTIMISED}:-flto>")
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64")
         add_compile_options(-mavx2 -mfma)
@@ -97,11 +97,15 @@ endif()
 # Per source, not per target: JUCE modules compile inside the same targets
 if(WIN32)
     set(LODESTONE_WARNING_OPTIONS /W4 /WX)
+    set(LODESTONE_FAST_MATH /fp:fast)
 else()
     set(LODESTONE_WARNING_OPTIONS -Wall -Wextra -Werror)
+    set(LODESTONE_FAST_MATH -ffast-math)
 endif()
-set_source_files_properties(${LODESTONE_DSP_SOURCES} ${LODESTONE_PLUGIN_SOURCES} Tests/DspApi.cpp
-        Tests/PluginApi.cpp PROPERTIES COMPILE_OPTIONS "${LODESTONE_WARNING_OPTIONS}")
+set_source_files_properties(${LODESTONE_PLUGIN_SOURCES} Tests/DspApi.cpp Tests/PluginApi.cpp
+        PROPERTIES COMPILE_OPTIONS "${LODESTONE_WARNING_OPTIONS}")
+set_source_files_properties(${LODESTONE_DSP_SOURCES}
+        PROPERTIES COMPILE_OPTIONS "${LODESTONE_WARNING_OPTIONS};$<${LODESTONE_OPTIMISED}:${LODESTONE_FAST_MATH}>")
 
 if(LODESTONE_BUILD_TESTS)
     add_library(LodestoneDsp SHARED Tests/DspApi.cpp Source/GUI/PeakTracker.cpp Source/GUI/ToneLevels.cpp ${LODESTONE_DSP_SOURCES})
