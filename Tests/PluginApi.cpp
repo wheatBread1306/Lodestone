@@ -248,10 +248,6 @@ LODESTONE_API void kp_preset_path(Host* h, char* dest, const int size)
 
 LODESTONE_API void kp_preset_folder(Host* h, const char* path) { h->processor.presets().setFolder(juce::File(juce::String::fromUTF8(path))); }
 LODESTONE_API int kp_preset_factory_written(Host* h) { return h->processor.presets().isFactoryWritten() ? 1 : 0; }
-LODESTONE_API void kp_preset_copy_own(const char* from, const char* to)
-{
-    PresetBank::copyOwnPresets(juce::File(juce::String::fromUTF8(from)), juce::File(juce::String::fromUTF8(to)));
-}
 LODESTONE_API int kp_preset_save(Host* h, const char* path) { return h->processor.presets().save(juce::File(juce::String::fromUTF8(path))); }
 LODESTONE_API int kp_preset_load(Host* h, const char* path) { return h->processor.presets().load(juce::File(juce::String::fromUTF8(path))); }
 LODESTONE_API void kp_preset_init(Host* h) { h->processor.presets().loadInit(); }

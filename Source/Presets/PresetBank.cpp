@@ -15,21 +15,6 @@ namespace
     constexpr auto rootTag = "LodestonePreset";
     constexpr auto presetProperty = "preset", modifiedProperty = "presetModified";
     constexpr int maxDepth = 8;     // stops on cyclic links
-
-    [[nodiscard]] juce::File defaultFolder()
-    {
-        auto data = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
-       #if JUCE_MAC
-        data = data.getChildFile("Application Support");
-       #endif
-        return data.getChildFile("WheatBreadPlugins").getChildFile("Lodestone").getChildFile("Presets");
-    }
-
-    // Up to 1.0.1. Windows can block writing here.
-    [[nodiscard]] juce::File oldFolder()
-    {
-        return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Lodestone").getChildFile("Presets");
-    }
 }
 
 PresetBank::PresetBank(LodestoneAudioProcessor& p)
@@ -43,24 +28,10 @@ PresetBank::PresetBank(LodestoneAudioProcessor& p)
                 parameters.push_back(ranged);
 
     const auto path = juce::SystemStats::getEnvironmentVariable("LODESTONE_PRESETS", {});
-    if (path.isEmpty())
-        copyOwnPresets(oldFolder(), defaultFolder());
-    setFolder(path.isNotEmpty() ? juce::File(path) : defaultFolder());
+    setFolder(path.isNotEmpty() ? juce::File(path)
+                                : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                                      .getChildFile("Lodestone").getChildFile("Presets"));
     setCurrent(initFile(), initSound());
-}
-
-void PresetBank::copyOwnPresets(const juce::File& from, const juce::File& to)
-{
-    if (to.exists() || !from.isDirectory())
-        return;
-    for (const auto& item : from.findChildFiles(juce::File::findFilesAndDirectories, false))
-    {
-        const auto target = to.getChildFile(item.getFileName());
-        if (item.isDirectory() && item.getFileName() != "Factory")
-            item.copyDirectoryTo(target);
-        else if (item.hasFileExtension(extension) && to.createDirectory().wasOk())
-            item.copyFileTo(target);
-    }
 }
 
 void PresetBank::setFolder(const juce::File& newFolder)

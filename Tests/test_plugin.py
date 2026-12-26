@@ -53,7 +53,6 @@ def _load():
             ("kp_preset_path", None, [host, ct.c_char_p, ct.c_int]),
             ("kp_preset_folder", None, [host, ct.c_char_p]),
             ("kp_preset_factory_written", ct.c_int, [host]),
-            ("kp_preset_copy_own", None, [ct.c_char_p, ct.c_char_p]),
             ("kp_preset_save", ct.c_int, [host, ct.c_char_p]),
             ("kp_preset_load", ct.c_int, [host, ct.c_char_p]),
             ("kp_preset_init", None, [host]),
@@ -715,25 +714,6 @@ class PresetTest(unittest.TestCase):
         self.assertEqual(p.api.kp_preset_factory_written(p.handle), 0)
         self.folder.unlink()
         self.assertEqual(p.api.kp_preset_factory_written(self.plugin().handle), 1)
-
-    def test_own_presets_are_copied_once(self):
-        old, new = self.folder / "old", self.folder / "new/Presets"
-        copy = lambda: Plugin.api.kp_preset_copy_own(str(old).encode(), str(new).encode())
-        files = lambda folder: {f.relative_to(folder).as_posix(): f.read_text() for f in folder.rglob("*") if f.is_file()}
-        self.plugin()
-        copy()                                                          # nothing to copy
-        self.assertFalse(new.exists())
-        own = {"User/A.lodestone": "a", "User/Größe/B.lodestone": "b", "Bass/C.lodestone": "c", "D.lodestone": "d"}
-        for name, text in {**own, "Factory/Init.lodestone": "i"}.items():
-            (old / name).parent.mkdir(parents=True, exist_ok=True)
-            (old / name).write_text(text)
-        copy()
-        self.assertEqual(files(new), own)
-        self.assertEqual(len(files(old)), 5)
-        (new / "User/A.lodestone").write_text("changed")
-        (new / "D.lodestone").unlink()
-        copy()
-        self.assertEqual(files(new), {**{k: v for k, v in own.items() if k != "D.lodestone"}, "User/A.lodestone": "changed"})
 
     def test_folders_are_made_and_factory_is_read_only(self):
         p = self.filled()
