@@ -81,11 +81,14 @@ Mix (0 to 100 %) and Output (-24 to +12 dB) are at the top of both pages.
 
 ## Presets
 
-Presets are `.lodestone` files in `Documents/Lodestone/Presets`. A few examples
-are in the read-only `Factory` folder. Your own go in the `User` folder, and
-subfolders appear as submenus. A preset does not store
+Presets are `.lodestone` files in `Documents/Lodestone/Presets`. Your own go in
+the `User` folder, and subfolders appear as submenus. A preset does not store
 Key / MIDI, HQ / Live, Root or Scale, so loading one keeps the song's key and the
 latency.
+
+The read-only `Factory` folder has one preset for each component, with the others
+off: Snap Only, Gate Only, Comp Only, Comp Sidechain (needs a sidechain input),
+Sat Only (Soft) and Sat Fold (Sine). The rest combine them.
 
 Click the logo or the name to change the window size.
 
