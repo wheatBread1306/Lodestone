@@ -6,11 +6,11 @@ namespace Gui
     {
         void tell(const juce::String& message)
         {
-            juce::NativeMessageBox::showAsync(juce::MessageBoxOptions()
-                                              .withIconType(juce::MessageBoxIconType::WarningIcon)
-                                              .withTitle("Lodestone")
-                                              .withMessage(message)
-                                              .withButton("OK"), nullptr);
+            juce::NativeMessageBox::showForOptionsAsync(juce::MessageBoxOptions()
+                                                        .withIconType(juce::MessageBoxIconType::WarningIcon)
+                                                        .withTitle("Lodestone")
+                                                        .withMessage(message)
+                                                        .withButton(juce::MessageBoxButtonOptions("OK", 0).withRole(juce::MessageBoxButtonRole::cancel)), nullptr);
         }
 
         // Item id = index in files + 1
