@@ -2,8 +2,24 @@
 #include "Parameters/ContourText.h"
 #include "PluginEditor.h"
 #include "Util/FiniteCheck.h"
+#include "Util/PlainXml.h"
 
 #include <algorithm>
+
+namespace
+{
+    // getXmlFromBinary() without DTDs and deep nesting
+    std::unique_ptr<juce::XmlElement> readState(const void* const data, const int size, const juce::StringRef tag)
+    {
+        constexpr int header = 8;
+        constexpr juce::uint32 magic = 0x21324356;      // of copyXmlToBinary
+        const auto* const bytes = static_cast<const char*>(data);
+        if (size <= header || juce::ByteOrder::littleEndianInt(bytes) != magic)
+            return nullptr;
+        const auto length = static_cast<int>(juce::ByteOrder::littleEndianInt(bytes + 4));
+        return length > 0 ? PlainXml::parse(juce::String::fromUTF8(bytes + header, std::min(size - header, length)), tag) : nullptr;
+    }
+}
 
 LodestoneAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessorValueTreeState& s)
     : quality(*s.getRawParameterValue(Parameters::QUALITY_ID)),
@@ -229,10 +245,16 @@ void LodestoneAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 
 void LodestoneAudioProcessor::setStateInformation(const void* data, const int sizeInBytes)
 {
-    const auto xml = getXmlFromBinary(data, sizeInBytes);
-    if (xml == nullptr || !xml->hasTagName(apvts.state.getType()))
+    const auto xml = readState(data, sizeInBytes, apvts.state.getType());
+    if (xml == nullptr)
         return;
-    apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    // Rebuilt from checked numbers: JUCE reads "nan" as NaN, which would end up in array indices, and repeated attributes would be saved again
+    juce::ValueTree state(apvts.state.getType());
+    for (const auto* const item : xml->getChildIterator())
+        if (item->hasAttribute("id") && item->hasAttribute("value"))
+            state.appendChild({"PARAM", {{"id", item->getStringAttribute("id")},
+                                         {"value", Parameters::parseFloat(item->getStringAttribute("value"))}}}, nullptr);
+    apvts.replaceState(state);
 
     Lodestone::Contours restored;
     for (size_t i = 0; i < restored.size(); ++i)

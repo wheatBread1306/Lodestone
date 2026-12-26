@@ -138,23 +138,23 @@ namespace Gui
 
     void PresetBar::save()
     {
-        if (const auto file = bank.getCurrent(); bank.isReadOnly(file))
-            saveAs();
+        if (bank.canOverwriteCurrent())
+            write(bank.getCurrent());
         else
-            write(file);
+            saveAs();
     }
 
     void PresetBar::saveAs()
     {
         const auto current = bank.getCurrent();
         const auto folder = bank.userFolder();
-        const bool fromFactory = bank.isReadOnly(current);
-        if (fromFactory && !folder.createDirectory().wasOk())
+        const bool useCurrent = bank.canOverwriteCurrent();
+        if (!useCurrent && !folder.createDirectory().wasOk())
         {
             tell("Could not create the preset folder.");
             return;
         }
-        chooser = std::make_unique<juce::FileChooser>("Save Preset", fromFactory ? folder : current,
+        chooser = std::make_unique<juce::FileChooser>("Save Preset", useCurrent ? current : folder,
                                                       juce::String("*") + PresetBank::extension);
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                              | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& c)

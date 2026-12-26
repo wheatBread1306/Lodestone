@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(Lodestone VERSION 1.0.0 LANGUAGES C CXX)
+project(Lodestone VERSION 1.0.1 LANGUAGES C CXX)
 
 if(APPLE)
     enable_language(OBJCXX)
@@ -63,7 +63,7 @@ FetchContent_Declare(JUCE
 if(LODESTONE_BUILD_PLUGIN)
     FetchContent_Declare(juce_webgpu
             GIT_REPOSITORY https://github.com/wheatBread1306/juce-webgpu.git
-            GIT_TAG v0.1.2
+            GIT_TAG v0.1.3
             GIT_SHALLOW TRUE
             SYSTEM
     )

@@ -2,6 +2,7 @@
 import ctypes as ct
 import os
 import pathlib
+import struct
 import sys
 import tempfile
 import time
@@ -44,6 +45,10 @@ def _load():
             ("kp_editor_height", ct.c_int, [host]),
             ("kp_snapshot", None, [host, ct.c_char_p, ct.c_float]),
             ("kp_copy_state", None, [host, host]),
+            ("kp_set_state", None, [host, ct.c_char_p, ct.c_int]),
+            ("kp_get_state", ct.c_int, [host, ct.c_char_p, ct.c_int]),
+            ("kp_preset_can_overwrite", ct.c_int, [host]),
+            ("kp_preset_path", None, [host, ct.c_char_p, ct.c_int]),
             ("kp_preset_folder", None, [host, ct.c_char_p]),
             ("kp_preset_save", ct.c_int, [host, ct.c_char_p]),
             ("kp_preset_load", ct.c_int, [host, ct.c_char_p]),
@@ -632,6 +637,52 @@ class PresetTest(unittest.TestCase):
         self.assertEqual(self.load(p, "Factory/Init.lodestone"), 1)
         self.assertEqual(p.preset_name(), "Init")
         self.assertSound(p, {name: self.plugin().get(name) for name in SOUND}, [[(0, 0), (1, 0)]] * 3)
+
+    def load_state(self, p, xml):
+        text = xml.encode()
+        data = struct.pack("<II", 0x21324356, len(text)) + text + b"\0"
+        p.api.kp_set_state(p.handle, data, len(data))
+
+    def test_bad_numbers_in_a_session(self):
+        names = [*SONG, *SOUND]
+        for bad in ("nan", "-nan", "inf", "-inf", "1e999", "1e30", "-1e30", "", "x"):
+            p = self.plugin()
+            self.load_state(p, "<Lodestone>" + "".join(f'<PARAM id="{n}" value="{bad}"/>' for n in names) + "</Lodestone>")
+            self.assertTrue(np.isfinite([p.get(n) for n in names]).all(), bad)
+            self.assertTrue(0 <= p.get("root") <= 11 and 0 <= p.get("mix") <= 100, bad)
+            self.assertTrue(np.isfinite(p.process(stereo(sine(440, RATE, 0.2)))).all(), bad)
+
+    def test_repeated_attributes_in_a_session(self):
+        p, q = self.plugin(), self.plugin()
+        self.load_state(p, "<Lodestone>" + "".join(f'<PARAM id="{n}" value="1" value="nan"/>' for n in [*SONG, *SOUND]) + "</Lodestone>")
+        self.assertEqual([p.get(n) for n in ("root", "scale", "mix")], [1, 1, 1])
+        p.api.kp_copy_state(p.handle, q.handle)
+        self.assertSound(q, {n: p.get(n) for n in [*SONG, *SOUND]}, [])
+
+    def test_dtd_and_deep_nesting_are_refused(self):
+        p = self.filled()
+        self.save(p, "A.lodestone")
+        outside = self.folder.parent / "outside.dtd"
+        outside.write_text('<!ENTITY m "37">')
+        deep = "<a>" * 100000 + "</a>" * 100000
+        for head, body in ((f'<!DOCTYPE x SYSTEM "{outside}">', '<PARAM id="mix" value="&m;"/>'),
+                           ('<!doctype x [<!ENTITY m "37">]>', '<PARAM id="mix" value="&m;"/>'), ("", deep)):
+            (self.folder / "B.lodestone").write_text(f"{head}<LodestonePreset>{body}</LodestonePreset>")
+            self.assertEqual(self.load(p, "B.lodestone"), 0)
+            self.load_state(p, f"{head}<Lodestone>{body}</Lodestone>")
+        (self.folder / "B.lodestone").write_text("<LodestonePreset/>" + " " * (1 << 20))
+        self.assertEqual(self.load(p, "B.lodestone"), 0)
+        self.assertSound(p, {**SONG, **SOUND}, LINES)
+
+    def test_a_session_does_not_choose_what_save_overwrites(self):
+        p = self.plugin()
+        for path, allowed in (("User/A.lodestone", 1), ("A.lodestone", 1), ("User/A.txt", 0), ("Factory/A.lodestone", 0),
+                              ("../A.lodestone", 0), ("User/../../A.lodestone", 0), (str(self.folder.parent / "A.lodestone"), 0)):
+            self.load_state(p, f'<Lodestone preset="{path}"/>')
+            self.assertEqual(p.api.kp_preset_can_overwrite(p.handle), allowed, path)
+            self.assertEqual(p.preset_name(), "A")
+        self.save(p, "../B.lodestone")                                  # chosen by the user
+        self.assertEqual(p.api.kp_preset_can_overwrite(p.handle), 1)
 
     def test_project_remembers_the_preset(self):
         p = self.filled()

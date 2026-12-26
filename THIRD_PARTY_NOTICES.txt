@@ -12,7 +12,7 @@ JUCE includes the components marked "in JUCE" below.
 
 
 ================================================================
-juce-webgpu 0.1.2 (https://github.com/wheatBread1306/juce-webgpu)
+juce-webgpu 0.1.3 (https://github.com/wheatBread1306/juce-webgpu)
 ================================================================
 
 MIT License

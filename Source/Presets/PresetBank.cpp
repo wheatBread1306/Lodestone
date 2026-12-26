@@ -3,6 +3,7 @@
 #include "../Parameters/PluginParameters.h"
 #include "../PluginProcessor.h"
 #include "../Util/FiniteCheck.h"
+#include "../Util/PlainXml.h"
 
 #include <algorithm>
 #include <utility>
@@ -105,16 +106,17 @@ void PresetBank::apply(const Sound& sound)
     processor.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged(true));
 }
 
-void PresetBank::setCurrent(const juce::File& file, std::optional<Sound> sound)
+void PresetBank::setCurrent(const juce::File& file, std::optional<Sound> sound, const bool canOverwrite)
 {
     const juce::ScopedLock scope(lock);
     current = file;
     reference = std::move(sound);
+    overwritable = canOverwrite;
 }
 
 bool PresetBank::load(const juce::File& file)
 {
-    const auto xml = juce::parseXMLIfTagMatches(file, rootTag);
+    const auto xml = PlainXml::parse(file, rootTag);
     if (xml == nullptr)
         return false;
 
@@ -187,6 +189,12 @@ juce::File PresetBank::getCurrent() const
     return current;
 }
 
+bool PresetBank::canOverwriteCurrent() const
+{
+    const juce::ScopedLock scope(lock);
+    return overwritable && !isReadOnly(current);
+}
+
 juce::String PresetBank::getName() const
 {
     return getCurrent().getFileNameWithoutExtension();
@@ -215,5 +223,10 @@ void PresetBank::restoredFrom(const juce::XmlElement& state)
     if (file == initFile())
         setCurrent(file, initSound());
     else
-        setCurrent(file, state.getBoolAttribute(modifiedProperty) ? std::nullopt : std::optional(currentSound()));
+    {
+        // The path is only text from the session: it must not choose what Save overwrites
+        const bool inside = file.isAChildOf(folder) && file.hasFileExtension(extension)
+                            && !juce::StringArray::fromTokens(path, "/\\", {}).contains("..");
+        setCurrent(file, state.getBoolAttribute(modifiedProperty) ? std::nullopt : std::optional(currentSound()), inside);
+    }
 }
