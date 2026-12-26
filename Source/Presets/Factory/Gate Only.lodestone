@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<LodestonePreset version="1" gateContour="0.000000:0.000;1.000000:0.000" compContour="0.000000:0.000;1.000000:0.000" satContour="0.000000:0.000;1.000000:0.000">
+<LodestonePreset version="1" gateContour="0.000000:18.000;0.259384:15.000;0.465980:6.000;0.666667:-6.000;0.867353:-18.000;1.000000:-24.000" compContour="0.000000:0.000;1.000000:0.000" satContour="0.000000:0.000;1.000000:0.000">
   <PARAM id="rangeLow" value="20.0"/>
   <PARAM id="rangeHigh" value="20000.0"/>
   <PARAM id="amount" value="0.0"/>

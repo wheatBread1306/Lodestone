@@ -88,7 +88,8 @@ latency.
 
 The read-only `Factory` folder has presets that show one component each, with the
 others off: Init (Snap), Gate Only, Comp Only, Comp Sidechain (needs a sidechain
-input), Sat Only (Soft) and Sat Fold (Sine). Most of the rest combine them.
+input), Sat Only (Soft) and Sat Fold (Sine). Every preset but Init draws a line;
+click a stage on the Tone page to see its line.
 
 Click the logo or the name to change the window size.
 
