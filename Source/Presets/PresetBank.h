@@ -20,15 +20,13 @@ public:
 
     explicit PresetBank(LodestoneAudioProcessor& p);
 
-    // <application data>/WheatBreadPlugins/Lodestone/Presets, or LODESTONE_PRESETS if set
+    // <Documents>/Lodestone/Presets, or LODESTONE_PRESETS if set
     [[nodiscard]] juce::File getFolder() const { return folder; }
     [[nodiscard]] juce::File userFolder() const { return folder.getChildFile("User"); }
     [[nodiscard]] bool isReadOnly(const juce::File& file) const { return file.isAChildOf(factoryFolder()); }
     // Creates Factory, User and the factory presets if missing
     void setFolder(const juce::File& newFolder);
     [[nodiscard]] bool isFactoryWritten() const { return factoryWritten; }
-    // All but Factory. Does nothing if 'to' exists.
-    static void copyOwnPresets(const juce::File& from, const juce::File& to);
 
     // Sorted by name, Factory and User first
     [[nodiscard]] juce::Array<juce::File> subfoldersOf(const juce::File& directory) const;

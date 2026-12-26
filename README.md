@@ -81,16 +81,9 @@ Mix (0 to 100 %) and Output (-24 to +12 dB) are at the top of both pages.
 
 ## Presets
 
-Presets are `.lodestone` files. *Show Folder* in the preset menu opens their folder:
-
-- Windows: `%APPDATA%\WheatBreadPlugins\Lodestone\Presets`
-- macOS: `~/Library/Application Support/WheatBreadPlugins/Lodestone/Presets`
-
-Versions up to 1.0.1 used `Documents/Lodestone/Presets`. Your presets are copied from
-there the first time, and the old files stay.
-
-Your own go in the `User` folder, and subfolders appear as submenus. A preset does not
-store Key / MIDI, HQ / Live, Root or Scale, so loading one keeps the song's key and the
+Presets are `.lodestone` files in `Documents/Lodestone/Presets`. Your own go in
+the `User` folder, and subfolders appear as submenus. A preset does not store
+Key / MIDI, HQ / Live, Root or Scale, so loading one keeps the song's key and the
 latency.
 
 The read-only `Factory` folder has presets that show one component each, with the
