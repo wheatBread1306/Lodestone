@@ -132,7 +132,7 @@ namespace Parameters
         layout.add(makeFloat({RANGE_LOW_ID, "Low", logRange(20.0f, 20000.0f), 20.0f, "Hz"}));
         layout.add(makeFloat({RANGE_HIGH_ID, "High", logRange(20.0f, 20000.0f), 20000.0f, "Hz"}));
         layout.add(makeFloat({AMOUNT_ID, "Amount", linearRange(0.0f, 100.0f), 100.0f, "%"}));
-        layout.add(std::make_unique<Bool>(pid(GATE_ON_ID), "Gate", true));
+        layout.add(std::make_unique<Bool>(pid(GATE_ON_ID), "Gate", false));
         layout.add(makeFloat({GATE_THRESHOLD_ID, "Gate Threshold", linearRange(-120.0f, 0.0f), -120.0f, "dB"}));
 
         layout.add(std::make_unique<Bool>(pid(COMP_ON_ID), "Comp", false));

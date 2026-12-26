@@ -33,7 +33,8 @@ namespace Gui
         for (const auto& [face, colour] : {std::pair{"A", Colours::accentDeep}, std::pair{"B", Colours::text}, std::pair{"C", Colours::accent}})
         {
             g.setColour(colour);
-            g.drawText(face, r, juce::Justification::centred, false);
+            // drawText drops a glyph wider than its box, and rounding can make r 1 px too narrow
+            g.drawText(face, r.expanded(r.getHeight(), 0.0f), juce::Justification::centred, false);
         }
     }
 

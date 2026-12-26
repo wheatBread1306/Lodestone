@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<LodestonePreset version="1" gateContour="0.000000:0.000;1.000000:0.000" compContour="0.000000:15.000;0.259384:12.000;0.465980:3.000;0.625020:-6.000;0.725364:-18.000;0.799313:-18.000;0.867353:-15.000;1.000000:-18.000" satContour="0.000000:0.000;1.000000:0.000">
+  <PARAM id="rangeLow" value="20.0"/>
+  <PARAM id="rangeHigh" value="20000.0"/>
+  <PARAM id="amount" value="0.0"/>
+  <PARAM id="gateOn" value="0.0"/>
+  <PARAM id="gateThreshold" value="-120.0"/>
+  <PARAM id="compOn" value="1.0"/>
+  <PARAM id="compSidechain" value="0.0"/>
+  <PARAM id="compThreshold" value="-48.0"/>
+  <PARAM id="compRatio" value="8.0"/>
+  <PARAM id="compAttack" value="10.0"/>
+  <PARAM id="compRelease" value="200.0"/>
+  <PARAM id="compMakeup" value="10.5"/>
+  <PARAM id="satOn" value="0.0"/>
+  <PARAM id="satDrive" value="0.0"/>
+  <PARAM id="satShape" value="0.0"/>
+  <PARAM id="satLevel" value="0.0"/>
+  <PARAM id="delta" value="0.0"/>
+  <PARAM id="mix" value="100.0"/>
+  <PARAM id="output" value="0.0"/>
+</LodestonePreset>

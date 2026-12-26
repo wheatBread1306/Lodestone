@@ -119,7 +119,8 @@ namespace Gui
     }
 
     TonePage::TonePage(LodestoneAudioProcessor& p)
-        : graph(p),
+        : processor(p),
+          graph(p),
           range(get(p, Parameters::RANGE_LOW_ID), get(p, Parameters::RANGE_HIGH_ID)),
           gateThreshold(get(p, Parameters::GATE_THRESHOLD_ID), "Threshold"),
           compThreshold(get(p, Parameters::COMP_THRESHOLD_ID), "Threshold"),
@@ -145,6 +146,22 @@ namespace Gui
             addAndMakeVisible(*c);
         graph.onSelect = [this](const Stage stage) { selected(stage); };
         selected(current);
+        openStage();
+    }
+
+    void TonePage::openStage()
+    {
+        const auto isOn = [this](const char* id) { return get(processor, id).getValue() >= 0.5f; };
+        graph.select(processor.openedStage.value_or(isOn(Parameters::GATE_ON_ID)   ? Stage::gate
+                                                    : isOn(Parameters::COMP_ON_ID) ? Stage::comp
+                                                    : isOn(Parameters::SAT_ON_ID)  ? Stage::sat
+                                                                                   : Stage::gate));
+    }
+
+    void TonePage::visibilityChanged()
+    {
+        if (isVisible())
+            openStage();
     }
 
     void TonePage::selected(const Stage stage)
@@ -183,7 +200,10 @@ namespace Gui
     void TonePage::mouseDown(const juce::MouseEvent& e)
     {
         if (const int i = columnAt(e.getPosition()); i >= 0 && e.mods.isLeftButtonDown())
+        {
+            processor.openedStage = static_cast<Stage>(i);
             graph.select(static_cast<Stage>(i));
+        }
     }
 
     void TonePage::paint(juce::Graphics& g)

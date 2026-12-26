@@ -2,6 +2,7 @@
 import ctypes as ct
 import os
 import pathlib
+import re
 import struct
 import sys
 import tempfile
@@ -41,6 +42,7 @@ def _load():
             ("kp_close_menus", ct.c_int, []),
             ("kp_choose_in_menu", ct.c_int, [ct.c_int]),
             ("kp_snapshot_menu", ct.c_int, [ct.c_char_p, ct.c_float, ct.c_int]),
+            ("kp_close_editor", None, [host]),
             ("kp_editor_width", ct.c_int, [host]),
             ("kp_editor_height", ct.c_int, [host]),
             ("kp_snapshot", None, [host, ct.c_char_p, ct.c_float]),
@@ -50,6 +52,8 @@ def _load():
             ("kp_preset_can_overwrite", ct.c_int, [host]),
             ("kp_preset_path", None, [host, ct.c_char_p, ct.c_int]),
             ("kp_preset_folder", None, [host, ct.c_char_p]),
+            ("kp_preset_factory_written", ct.c_int, [host]),
+            ("kp_preset_copy_own", None, [ct.c_char_p, ct.c_char_p]),
             ("kp_preset_save", ct.c_int, [host, ct.c_char_p]),
             ("kp_preset_load", ct.c_int, [host, ct.c_char_p]),
             ("kp_preset_init", None, [host]),
@@ -201,7 +205,7 @@ class PluginTest(unittest.TestCase):
 
     def test_bypass_ignores_delta(self):
         x = np.random.default_rng(1).uniform(-1, 1, (2, 40000)).astype(np.float32)
-        with Plugin(gateThreshold=-40, delta=1) as p:
+        with Plugin(gateOn=1, gateThreshold=-40, delta=1) as p:
             p.process(x)
             y = p.process(x, bypassed=True)
         np.testing.assert_array_equal(y[:, 8192:], x[:, 4096:-4096])
@@ -220,7 +224,7 @@ class PluginTest(unittest.TestCase):
     def test_gate_switch(self):
         x = np.random.default_rng(1).uniform(-0.1, 0.1, (2, 40000)).astype(np.float32)
         outputs = []
-        for settings in (dict(gateThreshold=-30, gateOn=0), dict(), dict(gateThreshold=-30)):
+        for settings in (dict(gateThreshold=-30), dict(), dict(gateThreshold=-30, gateOn=1)):
             with Plugin(amount=0, **settings) as p:
                 outputs.append(p.process(x))
         np.testing.assert_array_equal(outputs[0], outputs[1])
@@ -337,12 +341,24 @@ class PluginTest(unittest.TestCase):
             self.assertEqual(Plugin.api.kp_target_mask(p.handle), 0)
 
 
+def shown_stage(p):
+    """On the Tone page. The panel of the shown stage is lighter."""
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as folder:
+        p.snapshot(f"{folder}/x.png")
+        with Image.open(f"{folder}/x.png") as image:
+            columns = [image.convert("RGB").getpixel((x, 500))[0] for x in (34, 244, 622)]
+    assert columns.count(max(columns)) == 1, columns
+    return columns.index(max(columns))
+
+
 class EditorTest(unittest.TestCase):
 
     def tone(self, **values):
         p = Plugin(**values)
         self.addCleanup(p.__exit__)
         p.click(TAB["Tone"])
+        p.click(HEADING["Comp"])
         return p
 
     def assertPoints(self, plugin, stage, expected):
@@ -432,10 +448,38 @@ class EditorTest(unittest.TestCase):
         p.double_click(graph(2000, -40, "Gate"))
         self.assertEqual([len(p.contour(s)) for s in range(3)], [4, 2, 3])
 
+    def opened(self, **values):
+        p = Plugin(**values)
+        self.addCleanup(p.__exit__)
+        p.click(TAB["Tone"])
+        return p
+
+    def test_opens_the_first_stage_that_is_on(self):
+        for values, stage in ((dict(), 0), (dict(satOn=1), 2), (dict(compOn=1, satOn=1), 1), (dict(gateOn=1, satOn=1), 0)):
+            self.assertEqual(shown_stage(self.opened(**values)), stage, values)
+
+    def test_opens_the_stage_chosen_in_this_instance(self):
+        p = self.opened(compOn=1)
+        p.api.kp_close_editor(p.handle)
+        p.set(compOn=0, satOn=1)                                        # nothing was chosen yet
+        p.click(TAB["Tone"])
+        self.assertEqual(shown_stage(p), 2)
+        p.click(HEADING["Comp"])
+        p.api.kp_close_editor(p.handle)
+        p.click(TAB["Tone"])
+        self.assertEqual(shown_stage(p), 1)
+        self.assertEqual(shown_stage(self.opened(satOn=1)), 2)           # other instances are not affected
+
+    def test_switching_a_stage_does_not_move_the_view(self):
+        p = self.opened(compOn=1, satOn=1)
+        p.set(compOn=0)
+        self.assertEqual(shown_stage(p), 1)
+
     def test_switches(self):
         p = self.tone()
-        p.click((108, 398))
         self.assertEqual(p.get("gateOn"), 0)
+        p.click((108, 398))
+        self.assertEqual(p.get("gateOn"), 1)
         for x, wanted in ((190, 1), (568, 2), (866, 3), (866, 0)):      # only one at a time
             p.click((x, 398))
             self.assertEqual(p.get("delta"), wanted)
@@ -502,6 +546,29 @@ class EditorTest(unittest.TestCase):
             p.click((58, 520))
             self.assertEqual(p.api.kp_close_menus(), 1)
 
+    @unittest.skipUnless(sys.platform == "win32", "pumps Windows messages")
+    def test_logos_are_drawn_at_every_size(self):
+        from PIL import Image
+        def drawn(p, x, y, side):
+            s = p.api.kp_editor_width(p.handle) / 900
+            with tempfile.TemporaryDirectory() as folder:
+                p.snapshot(f"{folder}/x.png")
+                with Image.open(f"{folder}/x.png") as image:
+                    area = image.convert("RGB").crop([round(v * s) for v in (x, y, x + side, y + side)])
+            return max(high - low for low, high in area.getextrema()) > 40
+        widths = set()
+        for change in range(-220, 420, 27):
+            with Plugin() as p:
+                p.drag((895, 555), (895 + change, 555 + change * 560 / 900))
+                width = p.api.kp_editor_width(p.handle)
+                widths.add(width)
+                self.assertTrue(drawn(p, 9.5, 20, 24), width)
+                p.click((21 * width / 900, 32 * width / 900))
+                self.assertEqual(p.api.kp_choose_in_menu(-1), 1)
+                pump()
+                self.assertTrue(drawn(p, 402, 112, 96), width)
+        self.assertGreater(len(widths), 15)
+
     def test_snap_page(self):
         with Plugin() as p:
             p.click((KEY[2], 430))
@@ -534,6 +601,7 @@ SONG = dict(quality=1, mode=1, root=5, scale=3)
 SOUND = dict(rangeLow=100, rangeHigh=5000, amount=42.5, gateOn=0, gateThreshold=-60, compOn=1, compSidechain=1, compThreshold=-33.3,
              compRatio=7.5, compAttack=5, compRelease=321, compMakeup=3, satOn=1, satDrive=12, satShape=3, satLevel=-6, delta=2,
              mix=55.5, output=-4.5)
+FACTORY = sorted(f.stem for f in (ROOT / "Source/Presets/Factory").glob("*.lodestone"))
 LINES = [[(0, 3), (0.5, -20), (1, 5)], [(0, -48), (1, 48)], [(0, 0), (0.25, 24), (0.75, -24), (1, 1.5)]]
 
 
@@ -575,6 +643,26 @@ class PresetTest(unittest.TestCase):
         self.assertEqual(q.preset_name(), "Größe 1.5")
         self.assertSound(q, SOUND, LINES)
         self.assertSound(q, dict(mode=0, root=2, scale=1), [])
+
+    def test_loading_opens_a_stage_that_is_on(self):
+        p = self.plugin()
+        p.click(TAB["Tone"])
+        found = {}
+        for _ in FACTORY:
+            p.click((561, 32))
+            found[p.preset_name()] = shown_stage(p)
+        self.assertEqual({name: found[name] for name in ("Gate", "Comp", "Sat")}, {"Gate": 0, "Comp": 1, "Sat": 2})
+
+    def test_projects_keep_the_gate_on(self):
+        """The gate was on by default up to 1.0.1"""
+        p, q = self.plugin(), self.plugin()
+        size = p.api.kp_get_state(p.handle, None, 0)
+        data = ct.create_string_buffer(size)
+        p.api.kp_get_state(p.handle, data, size)
+        self.assertIn(b'id="gateOn" value="0.0"', data.raw)             # defaults are saved too
+        p.set(gateOn=1)
+        p.api.kp_copy_state(p.handle, q.handle)
+        self.assertEqual(q.get("gateOn"), 1)
 
     def test_modified_mark(self):
         p = self.filled()
@@ -624,11 +712,33 @@ class PresetTest(unittest.TestCase):
         p = self.filled()
         self.assertEqual(self.save(p, "A.lodestone"), 0)
         self.assertEqual(p.preset_name(), "Init *")
+        self.assertEqual(p.api.kp_preset_factory_written(p.handle), 0)
+        self.folder.unlink()
+        self.assertEqual(p.api.kp_preset_factory_written(self.plugin().handle), 1)
+
+    def test_own_presets_are_copied_once(self):
+        old, new = self.folder / "old", self.folder / "new/Presets"
+        copy = lambda: Plugin.api.kp_preset_copy_own(str(old).encode(), str(new).encode())
+        files = lambda folder: {f.relative_to(folder).as_posix(): f.read_text() for f in folder.rglob("*") if f.is_file()}
+        self.plugin()
+        copy()                                                          # nothing to copy
+        self.assertFalse(new.exists())
+        own = {"User/A.lodestone": "a", "User/Größe/B.lodestone": "b", "Bass/C.lodestone": "c", "D.lodestone": "d"}
+        for name, text in {**own, "Factory/Init.lodestone": "i"}.items():
+            (old / name).parent.mkdir(parents=True, exist_ok=True)
+            (old / name).write_text(text)
+        copy()
+        self.assertEqual(files(new), own)
+        self.assertEqual(len(files(old)), 5)
+        (new / "User/A.lodestone").write_text("changed")
+        (new / "D.lodestone").unlink()
+        copy()
+        self.assertEqual(files(new), {**{k: v for k, v in own.items() if k != "D.lodestone"}, "User/A.lodestone": "changed"})
 
     def test_folders_are_made_and_factory_is_read_only(self):
         p = self.filled()
         self.assertEqual(sorted(str(f.relative_to(self.folder)).replace("\\", "/") for f in self.folder.rglob("*")),
-                         ["Factory", "Factory/Init.lodestone", "User"])
+                         sorted(["Factory", "Factory/Init.lodestone", "User", *(f"Factory/{n}.lodestone" for n in FACTORY)]))
         init = (self.folder / "Factory/Init.lodestone").read_bytes()
         for name in ("Factory/Init.lodestone", "Factory/New.lodestone"):
             self.assertEqual(self.save(p, name), 0)
@@ -684,6 +794,31 @@ class PresetTest(unittest.TestCase):
         self.save(p, "../B.lodestone")                                  # chosen by the user
         self.assertEqual(p.api.kp_preset_can_overwrite(p.handle), 1)
 
+    def test_factory_presets(self):
+        p = self.plugin(**SONG)
+        self.assertGreater(len(FACTORY), 0)
+        rng = np.random.default_rng(0)
+        noise = np.repeat(rng.normal(0, 0.1, (1, RATE)), 2, axis=0)
+        for name in FACTORY:
+            with self.subTest(name):
+                source = (ROOT / f"Source/Presets/Factory/{name}.lodestone").read_bytes()
+                self.assertEqual((self.folder / f"Factory/{name}.lodestone").read_bytes(), source)
+                self.assertEqual(self.load(p, f"Factory/{name}.lodestone"), 1)
+                self.assertEqual(p.preset_name(), name)
+                self.assertSound(p, {**SONG, "delta": 0}, [])
+                items = dict(re.findall(r'id="(\w+)" value="([^"]+)"', source.decode()))
+                self.assertEqual(sorted(items), sorted(SOUND))
+                self.assertSound(p, {k: float(v) for k, v in items.items()}, [])
+                y = p.process(noise)[:, RATE // 2:]
+                self.assertLess(abs(10 * np.log10((y ** 2).mean() / 0.01)), 12)
+
+    def test_changed_factory_files_are_kept(self):
+        self.plugin()
+        file = self.folder / f"Factory/{FACTORY[0]}.lodestone"
+        file.write_text("<LodestonePreset/>")
+        self.plugin()
+        self.assertEqual(file.read_text(), "<LodestonePreset/>")
+
     def test_project_remembers_the_preset(self):
         p = self.filled()
         self.save(p, "Bass/A.lodestone")
@@ -702,7 +837,9 @@ class PresetTest(unittest.TestCase):
             self.save(p, name + ".lodestone")
         (self.folder / "A/Broken.lodestone").write_text("x")
         p.api.kp_preset_init(p.handle)
-        for at, names in ((561, ("U", "Z", "B 2", "B 10", "Init")), (351, ("B 10", "B 2", "Z", "U", "Init"))):
+        first = ["Init", *sorted(FACTORY, key=str.lower)]
+        order = [*first[first.index("Init") + 1:], "U", "Z", "B 2", "B 10", *first[:first.index("Init") + 1]]
+        for at, names in ((561, order), (351, [*order[-2::-1], "Init"])):
             for name in names:
                 p.click((at, 32))
                 self.assertEqual(p.preset_name(), name)

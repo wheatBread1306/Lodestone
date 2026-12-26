@@ -57,7 +57,7 @@ Snap and all three stages leave everything outside it untouched.
 
 | Stage | Control | Range | Default |
 | --- | --- | ---: | ---: |
-| Gate (on) | Threshold | -inf to 0 dB | -inf |
+| Gate (off) | Threshold | -inf to 0 dB | -inf |
 | Comp (off) | Threshold | -80 to 0 dB | 0 dB |
 | | Ratio | 1:1 to 20:1 | 4:1 |
 | | Attack | 1 to 200 ms | 20 ms |
@@ -81,10 +81,22 @@ Mix (0 to 100 %) and Output (-24 to +12 dB) are at the top of both pages.
 
 ## Presets
 
-Presets are `.lodestone` files in `Documents/Lodestone/Presets`. Your own go in
-the `User` folder, and subfolders appear as submenus. A preset does not store
-Key / MIDI, HQ / Live, Root or Scale, so loading one keeps the song's key and the
+Presets are `.lodestone` files. *Show Folder* in the preset menu opens their folder:
+
+- Windows: `%APPDATA%\WheatBreadPlugins\Lodestone\Presets`
+- macOS: `~/Library/Application Support/WheatBreadPlugins/Lodestone/Presets`
+
+Versions up to 1.0.1 used `Documents/Lodestone/Presets`. Your presets are copied from
+there the first time, and the old files stay.
+
+Your own go in the `User` folder, and subfolders appear as submenus. A preset does not
+store Key / MIDI, HQ / Live, Root or Scale, so loading one keeps the song's key and the
 latency.
+
+The read-only `Factory` folder has presets that show one component each, with the
+others off: Init (Snap), Gate, Comp, Comp Sidechain (needs a sidechain input),
+Sat (Soft) and Sat Fold (Sine). Every preset but Init draws a line;
+the Tone page opens on the first stage that is on, or on the one you last clicked.
 
 Click the logo or the name to change the window size.
 
