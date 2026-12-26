@@ -4,7 +4,7 @@
   <PARAM id="rangeLow" value="20.0"/>
   <PARAM id="rangeHigh" value="20000.0"/>
   <PARAM id="amount" value="0.0"/>
-  <PARAM id="gateOn" value="1.0"/>
+  <PARAM id="gateOn" value="0.0"/>
   <PARAM id="gateThreshold" value="-120.0"/>
   <PARAM id="compOn" value="1.0"/>
   <PARAM id="compSidechain" value="0.0"/>
