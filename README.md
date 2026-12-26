@@ -17,14 +17,16 @@ It builds as a VST3 plug-in and a standalone application.
 input -> FFT -> Gate -> Snap -> Comp -> Sat -> inverse FFT -> Mix / Output
 ```
 
-The FFT size follows the sample rate, and the latency is one FFT frame. The
-plug-in reports it to the host.
+The FFT size follows the sample rate and is the same in both quality modes. HQ
+has a latency of one FFT frame. Live outputs only the newest eighth of each
+frame, which cuts the latency to 1/8 but uses more CPU and is less accurate. The
+plug-in reports the latency to the host.
 
-| Sample rate | FFT size and latency |
-| --- | ---: |
-| Up to 50 kHz | 4096 samples |
-| Up to 100 kHz | 8192 samples |
-| Above 100 kHz | 16384 samples |
+| Sample rate | FFT size | HQ latency | Live latency |
+| --- | ---: | ---: | ---: |
+| Up to 50 kHz | 4096 samples | 4096 samples | 512 samples |
+| Up to 100 kHz | 8192 samples | 8192 samples | 1024 samples |
+| Above 100 kHz | 16384 samples | 16384 samples | 2048 samples |
 
 The main bus is mono or stereo. The optional sidechain bus feeds the compressor.
 
