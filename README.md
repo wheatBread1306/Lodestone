@@ -86,9 +86,9 @@ the `User` folder, and subfolders appear as submenus. A preset does not store
 Key / MIDI, HQ / Live, Root or Scale, so loading one keeps the song's key and the
 latency.
 
-The read-only `Factory` folder has one preset for each component, with the others
-off: Snap Only, Gate Only, Comp Only, Comp Sidechain (needs a sidechain input),
-Sat Only (Soft) and Sat Fold (Sine). The rest combine them.
+The read-only `Factory` folder has presets that show one component each, with the
+others off: Init (Snap), Gate Only, Comp Only, Comp Sidechain (needs a sidechain
+input), Sat Only (Soft) and Sat Fold (Sine). Most of the rest combine them.
 
 Click the logo or the name to change the window size.
 
