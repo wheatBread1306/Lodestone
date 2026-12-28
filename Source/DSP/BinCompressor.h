@@ -17,6 +17,7 @@ namespace Lodestone
             float attackMs = 20.0f;
             float releaseMs = 150.0f;
             float makeupDb = 0.0f;
+            bool delta = false;         // makeup still applies
         };
 
         void prepare(const FftLayout& newLayout) noexcept;
@@ -27,7 +28,7 @@ namespace Lodestone
         void process(Spectrum& spectrum, const Spectrum& detector, const Settings& settings,
                      const BinArray& thresholdOffset, BinRange range) noexcept;
 
-        // linear, <= 1, without makeup
+        // linear, <= 1, without makeup and delta
         [[nodiscard]] const BinArray& gains() const noexcept { return gain; }
 
     private:

@@ -62,7 +62,7 @@ namespace Gui
         Levels input{}, shape{};
         Levels reduction{};             // Comp only, from the top
         Lodestone::Stage stage = Lodestone::Stage::comp;
-        bool delta = false;             // shape holds the delta instead of the output
+        bool satDelta = false;          // shape is the delta: no difference fill
 
         Lodestone::Contour line{};        // y in dB
         float low = 0.0f, high = 1.0f;  // low <= high

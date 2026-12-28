@@ -204,7 +204,7 @@ class PluginTest(unittest.TestCase):
 
     def test_bypass_ignores_delta(self):
         x = np.random.default_rng(1).uniform(-1, 1, (2, 40000)).astype(np.float32)
-        with Plugin(gateOn=1, gateThreshold=-40, delta=1) as p:
+        with Plugin(gateOn=1, gateThreshold=-40, gateDelta=1) as p:
             p.process(x)
             y = p.process(x, bypassed=True)
         np.testing.assert_array_equal(y[:, 8192:], x[:, 4096:-4096])
@@ -212,10 +212,10 @@ class PluginTest(unittest.TestCase):
     def test_delta_of_a_stage_that_is_off_does_nothing(self):
         x = np.random.default_rng(1).uniform(-0.1, 0.1, (2, 40000)).astype(np.float32)
         settings = dict(gateThreshold=-30, compThreshold=-60, satDrive=20)
-        for delta, name in ((1, "gateOn"), (2, "compOn"), (3, "satOn")):
+        for name in ("gate", "comp", "sat"):
             outputs = []
-            for value in (delta, 0):
-                with Plugin(**settings, **{name: 0}, delta=value) as p:
+            for value in (1, 0):
+                with Plugin(**settings, **{name + "On": 0, name + "Delta": value}) as p:
                     outputs.append(p.process(x))
             np.testing.assert_array_equal(*outputs, name)
             self.assertGreater(np.abs(outputs[0]).max(), 0.001)
@@ -479,9 +479,10 @@ class EditorTest(unittest.TestCase):
         self.assertEqual(p.get("gateOn"), 0)
         p.click((108, 398))
         self.assertEqual(p.get("gateOn"), 1)
-        for x, wanted in ((190, 1), (568, 2), (866, 3), (866, 0)):      # only one at a time
+        names = ("gateDelta", "compDelta", "satDelta")
+        for x, wanted in ((190, (1, 0, 0)), (568, (1, 1, 0)), (866, (1, 1, 1)), (568, (1, 0, 1))):      # independent
             p.click((x, 398))
-            self.assertEqual(p.get("delta"), wanted)
+            self.assertEqual(tuple(p.get(n) for n in names), wanted)
 
     def test_values(self):
         p = self.tone(compThreshold=-40, satOn=0)
@@ -597,8 +598,8 @@ class EditorTest(unittest.TestCase):
 
 
 SONG = dict(quality=1, mode=1, root=5, scale=3)
-SOUND = dict(rangeLow=100, rangeHigh=5000, amount=42.5, gateOn=0, gateThreshold=-60, compOn=1, compSidechain=1, compThreshold=-33.3,
-             compRatio=7.5, compAttack=5, compRelease=321, compMakeup=3, satOn=1, satDrive=12, satShape=3, satLevel=-6, delta=2,
+SOUND = dict(rangeLow=100, rangeHigh=5000, amount=42.5, gateOn=0, gateThreshold=-60, gateDelta=1, compOn=1, compSidechain=1, compThreshold=-33.3,
+             compRatio=7.5, compAttack=5, compRelease=321, compMakeup=3, compDelta=1, satOn=1, satDrive=12, satShape=3, satLevel=-6, satDelta=1,
              mix=55.5, output=-4.5)
 FACTORY = sorted(f.stem for f in (ROOT / "Source/Presets/Factory").glob("*.lodestone"))
 LINES = [[(0, 3), (0.5, -20), (1, 5)], [(0, -48), (1, 48)], [(0, 0), (0.25, 24), (0.75, -24), (1, 1.5)]]
@@ -785,7 +786,7 @@ class PresetTest(unittest.TestCase):
                 self.assertEqual((self.folder / f"Factory/{name}.lodestone").read_bytes(), source)
                 self.assertEqual(self.load(p, f"Factory/{name}.lodestone"), 1)
                 self.assertEqual(p.preset_name(), name)
-                self.assertSound(p, {**SONG, "delta": 0}, [])
+                self.assertSound(p, {**SONG, "gateDelta": 0, "compDelta": 0, "satDelta": 0}, [])
                 items = dict(re.findall(r'id="(\w+)" value="([^"]+)"', source.decode()))
                 self.assertEqual(sorted(items), sorted(SOUND))
                 self.assertSound(p, {k: float(v) for k, v in items.items()}, [])

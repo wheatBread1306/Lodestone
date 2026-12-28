@@ -64,9 +64,9 @@ private:
     {
         explicit RawParameters(const juce::AudioProcessorValueTreeState& state);
 
-        const std::atomic<float> &quality, &mode, &root, &scale, &rangeLow, &rangeHigh, &amount, &gateOn, &gateThreshold,
+        const std::atomic<float> &quality, &mode, &root, &scale, &rangeLow, &rangeHigh, &amount, &gateOn, &gateThreshold, &gateDelta,
                                  &compOn, &compSidechain, &compThreshold, &compRatio, &compAttack, &compRelease,
-                                 &compMakeup, &satOn, &satDrive, &satShape, &satLevel, &delta, &mix, &output;
+                                 &compMakeup, &compDelta, &satOn, &satDrive, &satShape, &satLevel, &satDelta, &mix, &output;
     };
 
     [[nodiscard]] Lodestone::LodestoneEngine::Settings readSettings() const noexcept;

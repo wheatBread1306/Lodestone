@@ -100,7 +100,7 @@ namespace Gui
             target = juce::Image(juce::Image::ARGB, width, fullHeight, false, juce::SoftwareImageType());
         updateColumns(state, pixelScale);
 
-        const bool gate = state.stage == Stage::gate, satDelta = state.stage == Stage::sat && state.delta;
+        const bool gate = state.stage == Stage::gate;
         const float zero = ToneScale::laneOf(state.stage).lineHeightOf(0.0f) * static_cast<float>(fullHeight), zeroHalf = std::max(0.5f, 0.5f * pixelScale);
         const juce::Image::BitmapData bitmap(target, juce::Image::BitmapData::writeOnly);
         const size_t count = coverage.size();
@@ -113,8 +113,8 @@ namespace Gui
 
             if (gate)
                 blendBetween(Colours::silhouetteGated, inputTop, below, y);
-            blendBetween(gate ? Colours::accent : satDelta ? Colours::reduction : Colours::silhouette, shapeTop, below, y);
-            if (state.stage == Stage::sat && !satDelta)
+            blendBetween(gate ? Colours::accent : state.satDelta ? Colours::reduction : Colours::silhouette, shapeTop, below, y);
+            if (state.stage == Stage::sat && !state.satDelta)
                 blendBetween(Colours::reduction, differenceTop, differenceBottom, y);
             if (!gate)
                 blendBetween(Colours::textDim, outlineTop, outlineBottom, y);
@@ -173,8 +173,8 @@ namespace Gui
         const bool gate = selected == Stage::gate, comp = selected == Stage::comp;
         const auto lane = ToneScale::laneOf(selected);
         const auto& input = gate ? levels.input() : comp ? levels.compInput() : levels.compOutput();
-        next.delta = levels.delta() != Lodestone::Delta::off && static_cast<int>(levels.delta()) == static_cast<int>(selected) + 1;
-        const auto& shape = next.delta ? levels.deltaOutput() : gate ? levels.kept() : comp ? levels.compOutput() : levels.satOutput();
+        next.satDelta = selected == Stage::sat && levels.satDelta();
+        const auto& shape = gate ? levels.kept() : comp ? levels.compOutput() : levels.satOutput();
         next.stage = selected;
         for (size_t i = 0; i < next.input.size(); ++i)
         {

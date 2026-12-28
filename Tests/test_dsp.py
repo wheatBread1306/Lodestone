@@ -563,12 +563,12 @@ class DisplayTest(unittest.TestCase):
         with Engine(48000, **settings) as e:
             lib.ks_feed_active(e.handle, 1)
             e.process(stereo(sine(1000.0, 48000, 1, 0.1)) if x is None else x, sidechain)
-            out = np.zeros((7, 240), np.float32)
+            out = np.zeros((6, 240), np.float32)
             lib.ks_tone_levels(e.handle, pointer(out))
             return 20 * 1000 ** (np.arange(240) / 239), out, e.feed(COMP_GAIN)
 
     def test_tone_levels(self):
-        hz, (entered, kept, before, after, saturated, reduction, _), _ = self.tone_levels()
+        hz, (entered, kept, before, after, saturated, reduction), _ = self.tone_levels()
         self.assertLess(abs(np.log2(hz[entered.argmax()] / 1000)), 0.1)
         self.assertAlmostEqual(entered.max(), -20, delta=1.5)       # smoothing keeps the peak level
         self.assertLess(entered[hz > 3000].max(), -80)
@@ -580,7 +580,7 @@ class DisplayTest(unittest.TestCase):
     def test_reduction_is_the_real_gain(self):
         seen = []
         for ratio in (2.0, 20.0):
-            hz, (_, _, before, after, _, reduction, _), gain = self.tone_levels(compOn=1, compThresholdDb=-40.0, compRatio=ratio, compMakeupDb=12.0)
+            hz, (_, _, before, after, _, reduction), gain = self.tone_levels(compOn=1, compThresholdDb=-40.0, compRatio=ratio, compMakeupDb=12.0)
             self.assertAlmostEqual(reduction.max(), -20 * np.log10(gain.min()), delta=0.03)
             self.assertLess(reduction[(hz < 700) | (hz > 1400)].max(), 0.1)
             self.assertAlmostEqual(before.max() - after.max(), reduction.max() - 12, delta=0.1)      # output includes makeup
@@ -597,11 +597,10 @@ class DisplayTest(unittest.TestCase):
 
     def test_delta_output(self):
         x = stereo(sine(300.0, 48000, 1, 0.3) + sine(3000.0, 48000, 1, 0.003))
-        hz, levels, _ = self.tone_levels(x=x, gateDb=-40.0, delta=1)
+        hz, levels, _ = self.tone_levels(x=x, gateDb=-40.0, gateDelta=1)
         quiet = (hz > 2700) & (hz < 3300)
-        self.assertAlmostEqual(levels[6][quiet].max(), levels[0][quiet].max(), delta=0.1)
-        self.assertLess(levels[6][hz < 700].max(), -39)             # the peak passes the gate, its skirts do not
-        self.assertLess(self.tone_levels(x=x, gateDb=-40.0)[1][6].max(), -139)
+        self.assertAlmostEqual(levels[1][quiet].max(), levels[0][quiet].max(), delta=0.1)
+        self.assertLess(levels[1][hz < 700].max(), -39)             # the peak passes the gate, its skirts do not
 
     def test_saturator_output(self):
         x = stereo(sine(300.0, 48000, 1, 0.9) + sine(3000.0, 48000, 1, 0.001))
@@ -612,36 +611,72 @@ class DisplayTest(unittest.TestCase):
 
     def test_sidechain_shows_only_as_reduction(self):
         side = stereo(sine(5000.0, 48000, 1, 0.1))
-        hz, (_, _, before, _, _, reduction, _), _ = self.tone_levels(side, compOn=1, compSidechain=1, compThresholdDb=-40.0)
+        hz, (_, _, before, _, _, reduction), _ = self.tone_levels(side, compOn=1, compSidechain=1, compThresholdDb=-40.0)
         self.assertLess(abs(np.log2(hz[before.argmax()] / 1000)), 0.1)
         self.assertLess(abs(np.log2(hz[reduction.argmax()] / 5000)), 0.1)
         self.assertGreater(reduction.max(), 5)
 
 
 class DeltaTest(unittest.TestCase):
-    """delta + stage output = stage input."""
-    STAGES = {1: dict(gateDb=-45.0), 2: dict(compOn=1, compThresholdDb=-50.0), 3: dict(satOn=1, driveDb=12.0, satShape=SINE)}
+    """A stage with delta on outputs what it would remove."""
+    RATE, BIN = 48000, 100
+    GATE_ON, COMP_ON = dict(gateDb=-45.0), dict(compOn=1, compThresholdDb=-50.0)
 
-    def run_engine(self, **settings):
-        x = np.random.default_rng(12).uniform(-0.5, 0.5, (2, 40000)).astype(np.float32)
-        with Engine(48000, **settings) as e:
+    def run_engine(self, x=None, **settings):
+        if x is None:
+            x = np.random.default_rng(12).uniform(-0.5, 0.5, (2, 40000)).astype(np.float32)
+        with Engine(self.RATE, **settings) as e:
             return e.process(x)
 
-    def test_sum_is_the_input(self):
+    def tone(self, amplitude, **settings):
+        """Output / input at the bin centre."""
+        x = sine(self.BIN * self.RATE / 4096, self.RATE, 1, amplitude)
+        y, dry = self.run_engine(stereo(x), **settings)[0, -16384:], self.run_engine(stereo(x))[0, -16384:]
+        return np.dot(y, dry) / np.dot(dry, dry)
+
+    def test_gate_and_comp_split_the_input(self):
         dry = self.run_engine()
-        for stage, settings in self.STAGES.items():
-            with self.subTest(stage):
-                delta = self.run_engine(delta=stage, mix=0.3, **settings)      # Mix is ignored
+        for name, settings in (("gateDelta", self.GATE_ON), ("compDelta", self.COMP_ON)):
+            with self.subTest(name):
+                delta = self.run_engine(**settings, **{name: 1})
                 self.assertGreater(np.abs(delta).max(), 0.01)
                 np.testing.assert_allclose(delta + self.run_engine(**settings), dry, atol=2e-6)
 
-    def test_makeup_and_later_stages_are_left_out(self):
-        comp = self.run_engine(delta=2, **self.STAGES[2])
-        np.testing.assert_array_equal(self.run_engine(delta=2, compMakeupDb=12.0, **self.STAGES[2], **self.STAGES[3]), comp)
+    def test_makeup_applies(self):
+        delta = self.run_engine(**self.COMP_ON, compDelta=1)
+        louder = self.run_engine(**self.COMP_ON, compDelta=1, compMakeupDb=12.0)
+        np.testing.assert_allclose(louder, delta * 10 ** (12 / 20), rtol=2e-4, atol=1e-5)
 
-    def test_stage_off_is_silent(self):
-        for stage in self.STAGES:
-            self.assertEqual(np.abs(self.run_engine(delta=stage)).max(), 0)
+    def test_later_stages_process_the_delta(self):
+        delta = self.run_engine(**self.GATE_ON, gateDelta=1)
+        for settings in (dict(satOn=1, satShape=HARD, driveDb=0.0, satLevelDb=-12.0),
+                         dict(compOn=1, compThresholdDb=0.0, compMakeupDb=6.0)):
+            chained = self.run_engine(**self.GATE_ON, gateDelta=1, **settings)
+            gain = 10 ** ((settings.get("satLevelDb", 0) + settings.get("compMakeupDb", 0)) / 20)
+            np.testing.assert_allclose(chained, delta * gain, atol=1e-4)
+
+    def test_mix(self):
+        settings = dict(**self.GATE_ON, gateDelta=1)
+        wet, mixed, dry = self.run_engine(**settings), self.run_engine(**settings, mix=0.3), self.run_engine()
+        np.testing.assert_allclose(mixed, 0.3 * wet + 0.7 * dry, atol=2e-6)
+
+    def test_saturator_delta_leaves_out_the_drive(self):
+        for shape in range(5):
+            for drive in (0.0, 24.0):
+                with self.subTest(shape=shape, drive=drive):
+                    quiet = self.tone(1e-3 / 10 ** (drive / 20), satOn=1, satShape=shape, driveDb=drive, satDelta=1)
+                    self.assertLess(abs(quiet), 2e-3)
+        # u = 4 at the peak, 2 in the neighbours (-6 dB): 1 - 1/4 and 1 - 1/2
+        loud = self.tone(0.4, satOn=1, satShape=HARD, driveDb=20.0, satDelta=1)
+        self.assertAlmostEqual(loud, (0.75 + 0.5 / 2) / 1.5, delta=2e-3)
+        halved = self.tone(0.4, satOn=1, satShape=HARD, driveDb=20.0, satDelta=1, satLevelDb=-20.0)
+        self.assertAlmostEqual(loud / halved, 10, delta=0.01)
+
+    def test_silent_where_nothing_is_removed(self):
+        self.assertEqual(np.abs(self.run_engine(gateDelta=1)).max(), 0)
+        x = stereo(sine(self.BIN * self.RATE / 4096, self.RATE, 1, 0.5))
+        for settings in (dict(gateDb=-1.0, gateDelta=1), dict(**self.COMP_ON, compDelta=1), dict(satOn=1, driveDb=24.0, satDelta=1)):
+            self.assertLess(np.abs(self.run_engine(x, lowHz=4000.0, **settings)[0, -8192:]).max(), 1e-4)
 
 
 if __name__ == "__main__":

@@ -32,40 +32,14 @@ namespace Lodestone
                 for (int i = 0; i < bins; ++i)
                     out[i] = std::max(out[i], re[i] * re[i] + im[i] * im[i]);
         }
-    }
 
-    namespace
-    {
-        void copyBins(const Spectrum& source, Spectrum& dest, const int bins) noexcept
+        // Nothing is removed outside the range, so a delta is silent there
+        void clearOutside(Spectrum& spectrum, const BinRange range, const int bins) noexcept
         {
-            std::copy_n(source.re.data(), bins, dest.re.data());
-            std::copy_n(source.im.data(), bins, dest.im.data());
-        }
-
-        // delta -= after
-        void subtract(const Spectrum& after, Spectrum& delta, const int bins) noexcept
-        {
-            const float* const __restrict re = after.re.data();
-            const float* const __restrict im = after.im.data();
-            float* const __restrict deltaRe = delta.re.data();
-            float* const __restrict deltaIm = delta.im.data();
-            for (int i = 0; i < bins; ++i)
+            for (float* const x : {spectrum.re.data(), spectrum.im.data()})
             {
-                deltaRe[i] -= re[i];
-                deltaIm[i] -= im[i];
-            }
-        }
-
-        // delta *= 1 - gain
-        void keepRemoved(const BinArray& gain, Spectrum& delta, const int bins) noexcept
-        {
-            const float* const __restrict g = gain.data();
-            float* const __restrict re = delta.re.data();
-            float* const __restrict im = delta.im.data();
-            for (int i = 0; i < bins; ++i)
-            {
-                re[i] *= 1.0f - g[i];
-                im[i] *= 1.0f - g[i];
+                std::fill(x, x + range.begin, 0.0f);
+                std::fill(x + range.end, x + bins, 0.0f);
             }
         }
     }
@@ -125,8 +99,6 @@ namespace Lodestone
     StftFrame::Gains LodestoneEngine::targetGains() const noexcept
     {
         const float output = ApproxMath::fastDecibelsToGain(settings.outputDb);
-        if (settings.delta != Delta::off)
-            return {.wet = output, .dry = 0.0f};
         return {.wet = output * settings.mix, .dry = output * (1.0f - settings.mix)};
     }
 
@@ -233,50 +205,34 @@ namespace Lodestone
             const Spectrum& detector = useSidechain ? sidechainSpectra[c] : spectrum;
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->gateInput);
-            if (settings.delta == Delta::gate)
-                copyBins(spectrum, deltaSpectrum, bins);
-            gates[c].process(spectrum, contourMap.gatePower(), gateRange);
-            if (settings.delta == Delta::gate)
-                subtract(spectrum, deltaSpectrum, bins);
+            gates[c].process(spectrum, contourMap.gatePower(), gateRange, settings.gateDelta);
+            if (settings.gateDelta)
+                clearOutside(spectrum, gateRange, bins);
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->snapInput);
             snappers[c].process(spectrum, snap);
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->compInput);
-            if (settings.delta == Delta::comp)
-                copyBins(spectrum, deltaSpectrum, bins);
             if (settings.compOn)
             {
                 if (!compWasOn)
                     compressors[c].reset();
                 compressors[c].process(spectrum, detector, settings.comp, contourMap.compOffset(), range);
+                if (settings.comp.delta)
+                    clearOutside(spectrum, range, bins);
                 if (shown != nullptr)
                     writeGain(compressors[c].gains(), c, bins, shown->compGain);
             }
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->compOutput);
-            if (settings.delta == Delta::comp)
-            {
-                if (settings.compOn)
-                    keepRemoved(compressors[c].gains(), deltaSpectrum, bins);
-                else
-                    subtract(spectrum, deltaSpectrum, bins);
-            }
-            if (settings.delta == Delta::sat)
-                copyBins(spectrum, deltaSpectrum, bins);
             if (settings.satOn)
-                BinSaturator::process(spectrum, contourMap.drive(), settings.satShape, settings.satLevelDb, range);
+            {
+                BinSaturator::process(spectrum, contourMap.drive(), settings.satShape, settings.satLevelDb, range, settings.satDelta);
+                if (settings.satDelta)
+                    clearOutside(spectrum, range, bins);
+            }
             if (shown != nullptr)
                 writePower(spectrum, c, bins, shown->satOutput);
-            if (settings.delta == Delta::sat)
-                subtract(spectrum, deltaSpectrum, bins);
-            // Later stages still run, so the display and their state stay valid
-            if (settings.delta != Delta::off)
-            {
-                copyBins(deltaSpectrum, spectrum, bins);
-                if (shown != nullptr)
-                    writePower(spectrum, c, bins, shown->deltaOutput);
-            }
         }
         compWasOn = settings.compOn;
 
@@ -284,7 +240,7 @@ namespace Lodestone
         {
             if (!settings.compOn)
                 std::fill_n(shown->compGain.data(), bins, 1.0f);
-            shown->delta = settings.delta;
+            shown->satDelta = settings.satOn && settings.satDelta;
             shown->layout = layout;
             spectrumFeed.publish();
         }

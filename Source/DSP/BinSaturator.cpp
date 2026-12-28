@@ -42,14 +42,19 @@ namespace Lodestone
                 return sinFolder(u);
         }
 
+        // f'(0)
         template <SaturatorShape shape>
+        inline constexpr float slopeAtZero = shape == SaturatorShape::sine ? 2.0f : 1.0f;
+
+        template <SaturatorShape shape, bool delta>
         void shapeBins(float* const __restrict re, float* const __restrict im, const float* const __restrict drive,
                        const float level, const BinRange range) noexcept
         {
             for (int i = range.begin; i < range.end; ++i)
             {
                 const float u = drive[i] * std::sqrt(re[i] * re[i] + im[i] * im[i]);
-                const float gain = transfer<shape>(u) / std::max(u, 1.0e-12f) * drive[i] * level;
+                const float ratio = transfer<shape>(u) / std::max(u, 1.0e-12f);
+                const float gain = delta ? (1.0f - ratio * (1.0f / slopeAtZero<shape>)) * level : ratio * drive[i] * level;
                 re[i] *= gain;
                 im[i] *= gain;
             }
@@ -70,12 +75,13 @@ namespace Lodestone
     }
 
     void BinSaturator::process(Spectrum& spectrum, const BinArray& drive, const SaturatorShape shape,
-                               const float levelDb, const BinRange range) noexcept
+                               const float levelDb, const BinRange range, const bool delta) noexcept
     {
         const float level = ApproxMath::fastDecibelsToGain(levelDb);
         const auto run = [&]<SaturatorShape s>()
         {
-            shapeBins<s>(spectrum.re.data(), spectrum.im.data(), drive.data(), level, range);
+            delta ? shapeBins<s, true>(spectrum.re.data(), spectrum.im.data(), drive.data(), level, range)
+                  : shapeBins<s, false>(spectrum.re.data(), spectrum.im.data(), drive.data(), level, range);
         };
         switch (shape)
         {

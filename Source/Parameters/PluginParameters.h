@@ -20,6 +20,7 @@ namespace Parameters
     inline constexpr auto AMOUNT_ID = "amount";
     inline constexpr auto GATE_ON_ID = "gateOn";
     inline constexpr auto GATE_THRESHOLD_ID = "gateThreshold";
+    inline constexpr auto GATE_DELTA_ID = "gateDelta";
     inline constexpr auto COMP_ON_ID = "compOn";
     inline constexpr auto COMP_SIDECHAIN_ID = "compSidechain";
     inline constexpr auto COMP_THRESHOLD_ID = "compThreshold";
@@ -27,11 +28,12 @@ namespace Parameters
     inline constexpr auto COMP_ATTACK_ID = "compAttack";
     inline constexpr auto COMP_RELEASE_ID = "compRelease";
     inline constexpr auto COMP_MAKEUP_ID = "compMakeup";
+    inline constexpr auto COMP_DELTA_ID = "compDelta";
     inline constexpr auto SAT_ON_ID = "satOn";
     inline constexpr auto SAT_DRIVE_ID = "satDrive";
     inline constexpr auto SAT_SHAPE_ID = "satShape";
     inline constexpr auto SAT_LEVEL_ID = "satLevel";
-    inline constexpr auto DELTA_ID = "delta";
+    inline constexpr auto SAT_DELTA_ID = "satDelta";
     inline constexpr auto MIX_ID = "mix";
     inline constexpr auto OUTPUT_ID = "output";
 
@@ -134,6 +136,7 @@ namespace Parameters
         layout.add(makeFloat({AMOUNT_ID, "Amount", linearRange(0.0f, 100.0f), 100.0f, "%"}));
         layout.add(std::make_unique<Bool>(pid(GATE_ON_ID), "Gate", false));
         layout.add(makeFloat({GATE_THRESHOLD_ID, "Gate Threshold", linearRange(-120.0f, 0.0f), -120.0f, "dB"}));
+        layout.add(std::make_unique<Bool>(pid(GATE_DELTA_ID), "Gate Delta", false));
 
         layout.add(std::make_unique<Bool>(pid(COMP_ON_ID), "Comp", false));
         layout.add(std::make_unique<Bool>(pid(COMP_SIDECHAIN_ID), "Comp Sidechain", false));
@@ -142,6 +145,7 @@ namespace Parameters
         layout.add(makeFloat({COMP_ATTACK_ID, "Comp Attack", logRange(1.0f, 200.0f), 20.0f, "ms"}));
         layout.add(makeFloat({COMP_RELEASE_ID, "Comp Release", logRange(10.0f, 1000.0f), 150.0f, "ms"}));
         layout.add(makeFloat({COMP_MAKEUP_ID, "Comp Makeup", linearRange(0.0f, 24.0f), 0.0f, "dB"}));
+        layout.add(std::make_unique<Bool>(pid(COMP_DELTA_ID), "Comp Delta", false));
 
         layout.add(std::make_unique<Bool>(pid(SAT_ON_ID), "Saturator", false));
         layout.add(makeFloat({SAT_DRIVE_ID, "Drive", linearRange(0.0f, 48.0f), 0.0f, "dB"}));
@@ -149,9 +153,8 @@ namespace Parameters
         layout.add(std::make_unique<Choice>(pid(SAT_SHAPE_ID), "Shape",
                                             juce::StringArray{"Soft", "Tanh", "Hard", "Linear", "Sine"}, 0));
         layout.add(makeFloat({SAT_LEVEL_ID, "Level", linearRange(-48.0f, 0.0f), 0.0f, "dB"}));
+        layout.add(std::make_unique<Bool>(pid(SAT_DELTA_ID), "Saturator Delta", false));
 
-        // Lodestone::Delta order
-        layout.add(std::make_unique<Choice>(pid(DELTA_ID), "Delta", juce::StringArray{"Off", "Gate", "Comp", "Sat"}, 0));
         layout.add(makeFloat({MIX_ID, "Mix", linearRange(0.0f, 100.0f), 100.0f, "%"}));
         layout.add(makeFloat({OUTPUT_ID, "Output", linearRange(-24.0f, 12.0f), 0.0f, "dB"}));
 
