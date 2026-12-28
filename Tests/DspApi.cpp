@@ -27,7 +27,7 @@ struct ApiSettings final
     float driveDb;
     int satShape;
     float satLevelDb, mix, outputDb;
-    int delta, quality;
+    int gateDelta, compDelta, satDelta, quality;
 };
 
 LODESTONE_API LodestoneEngine* ks_create(const double sampleRate, const int numChannels)
@@ -55,14 +55,15 @@ LODESTONE_API void ks_settings(LodestoneEngine* e, const ApiSettings* s)
         .lowHz = s->lowHz,
         .highHz = s->highHz,
         .gateDb = s->gateDb,
+        .gateDelta = s->gateDelta != 0,
         .compOn = s->compOn != 0,
         .compSidechain = s->compSidechain != 0,
-        .comp = {s->compThresholdDb, s->compRatio, s->compAttackMs, s->compReleaseMs, s->compMakeupDb},
+        .comp = {s->compThresholdDb, s->compRatio, s->compAttackMs, s->compReleaseMs, s->compMakeupDb, s->compDelta != 0},
         .satOn = s->satOn != 0,
         .driveDb = s->driveDb,
         .satShape = static_cast<SaturatorShape>(s->satShape),
         .satLevelDb = s->satLevelDb,
-        .delta = static_cast<Delta>(s->delta),
+        .satDelta = s->satDelta != 0,
         .mix = s->mix,
         .outputDb = s->outputDb
     });
@@ -128,7 +129,7 @@ LODESTONE_API int ks_track_peaks(LodestoneEngine* e, const int mask, const float
     return static_cast<int>(tracker.tracks().size());
 }
 
-// Runs ToneLevels for 1 s on the last frame. 240 values each: input, gated, comp in, comp out, sat out, reduction, delta.
+// Runs ToneLevels for 1 s on the last frame. 240 values each: input, gated, comp in, comp out, sat out, reduction.
 LODESTONE_API void ks_tone_levels(LodestoneEngine* e, float* dest)
 {
     static_cast<void>(e->feed().pull());
@@ -138,7 +139,7 @@ LODESTONE_API void ks_tone_levels(LodestoneEngine* e, float* dest)
         levels.observe(e->feed().readBuffer());
         levels.advance(1.0f / 60.0f);
     }
-    for (const auto* v : {&levels.input(), &levels.kept(), &levels.compInput(), &levels.compOutput(), &levels.satOutput(), &levels.reduction(), &levels.deltaOutput()})
+    for (const auto* v : {&levels.input(), &levels.kept(), &levels.compInput(), &levels.compOutput(), &levels.satOutput(), &levels.reduction()})
         dest = std::copy(v->begin(), v->end(), dest);
 }
 

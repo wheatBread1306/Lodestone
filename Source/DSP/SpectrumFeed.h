@@ -7,15 +7,14 @@
 
 namespace Lodestone
 {
-    // One frame for the GUI. Power per bin, louder of left and right.
+    // One frame for the GUI. Power per bin, louder of left and right. A stage with delta on outputs its delta.
     struct SpectrumFrame final
     {
         BinArray gateInput, snapInput;
         BinArray compInput, compOutput;     // output includes makeup
         BinArray satOutput;                 // includes level
         BinArray compGain;      // linear, without makeup, lower of left and right
-        BinArray deltaOutput;               // unused when delta is off
-        Delta delta = Delta::off;
+        bool satDelta = false;
         FftLayout layout{};
     };
 

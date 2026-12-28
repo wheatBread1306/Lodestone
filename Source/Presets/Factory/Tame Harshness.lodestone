@@ -6,6 +6,7 @@
   <PARAM id="amount" value="0.0"/>
   <PARAM id="gateOn" value="0.0"/>
   <PARAM id="gateThreshold" value="-120.0"/>
+  <PARAM id="gateDelta" value="0.0"/>
   <PARAM id="compOn" value="1.0"/>
   <PARAM id="compSidechain" value="0.0"/>
   <PARAM id="compThreshold" value="-36.0"/>
@@ -13,11 +14,12 @@
   <PARAM id="compAttack" value="8.0"/>
   <PARAM id="compRelease" value="120.0"/>
   <PARAM id="compMakeup" value="0.0"/>
+  <PARAM id="compDelta" value="0.0"/>
   <PARAM id="satOn" value="0.0"/>
   <PARAM id="satDrive" value="0.0"/>
   <PARAM id="satShape" value="0.0"/>
   <PARAM id="satLevel" value="0.0"/>
-  <PARAM id="delta" value="0.0"/>
+  <PARAM id="satDelta" value="0.0"/>
   <PARAM id="mix" value="100.0"/>
   <PARAM id="output" value="0.0"/>
 </LodestonePreset>

@@ -26,6 +26,7 @@ namespace Lodestone
             float amount = 1.0f;
             float lowHz = 20.0f, highHz = 20000.0f;     // either order
             float gateDb = SpectralGate::offDecibels;
+            bool gateDelta = false;                     // silent if the gate is off
             bool compOn = false;
             bool compSidechain = false;
             BinCompressor::Settings comp{};
@@ -33,7 +34,7 @@ namespace Lodestone
             float driveDb = 0.0f;
             SaturatorShape satShape = SaturatorShape::soft;
             float satLevelDb = 0.0f;
-            Delta delta = Delta::off;                   // ignores Mix unless off
+            bool satDelta = false;
             float mix = 1.0f;
             float outputDb = 0.0f;
         };
@@ -97,7 +98,6 @@ namespace Lodestone
         std::array<SpectralGate, static_cast<size_t>(maxChannels)> gates;
         std::array<BinCompressor, static_cast<size_t>(maxChannels)> compressors;
         ChannelSpectra mainSpectra, sidechainSpectra;
-        Spectrum deltaSpectrum;     // reused per channel
 
         TripleBuffer<Contours> contourFeed;
         ContourMap contourMap;

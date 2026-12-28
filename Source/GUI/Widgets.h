@@ -115,14 +115,12 @@ namespace Gui
     class Switch final : public Widget
     {
     public:
-        // On when the value equals onValue; off sets 0
-        Switch(juce::RangedAudioParameter& p, juce::String labelText, float onValue = 1.0f);
+        Switch(juce::RangedAudioParameter& p, juce::String labelText);
         void paint(juce::Graphics& g) override;
         void mouseDown(const juce::MouseEvent& e) override;
 
     private:
         juce::String label;
-        float valueWhenOn;
         bool on = false;
         juce::ParameterAttachment attachment;
     };

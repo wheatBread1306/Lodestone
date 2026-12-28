@@ -14,8 +14,9 @@ namespace Lodestone
         void reset() noexcept;
 
         // thresholdPower: magnitude squared per bin. Bit-exact passthrough for an empty range.
-        void process(Spectrum& spectrum, const BinArray& thresholdPower, BinRange range) noexcept;
+        void process(Spectrum& spectrum, const BinArray& thresholdPower, BinRange range, bool delta) noexcept;
 
+        // without delta
         [[nodiscard]] const BinArray& gains() const noexcept { return gain; }
 
     private:

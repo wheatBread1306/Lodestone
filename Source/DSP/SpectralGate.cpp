@@ -11,7 +11,8 @@ namespace Lodestone
         constexpr float timeConstantSeconds = 0.02f;
 
         void gateBins(float* const __restrict re, float* const __restrict im, float* const __restrict gain,
-                      const float* const __restrict thresholdPower, const float smoothing, const BinRange range) noexcept
+                      const float* const __restrict thresholdPower, const float smoothing, const DeltaGain delta,
+                      const BinRange range) noexcept
         {
             for (int i = range.begin; i < range.end; ++i)
             {
@@ -19,8 +20,9 @@ namespace Lodestone
                 const float target = power >= thresholdPower[i] ? 1.0f : 0.0f;
                 const float g = gain[i] + smoothing * (target - gain[i]);
                 gain[i] = g;
-                re[i] *= g;
-                im[i] *= g;
+                const float applied = delta.offset + delta.sign * g;
+                re[i] *= applied;
+                im[i] *= applied;
             }
         }
     }
@@ -38,7 +40,8 @@ namespace Lodestone
         activeRange = {};
     }
 
-    void SpectralGate::process(Spectrum& spectrum, const BinArray& thresholdPower, const BinRange range) noexcept
+    void SpectralGate::process(Spectrum& spectrum, const BinArray& thresholdPower, const BinRange range,
+                               const bool delta) noexcept
     {
         // reset only bins that left the range since the last frame
         float* const __restrict g = gain.data();
@@ -48,6 +51,6 @@ namespace Lodestone
             std::fill(g + std::max(activeRange.begin, range.end), g + activeRange.end, 1.0f);
         activeRange = range;
 
-        gateBins(spectrum.re.data(), spectrum.im.data(), g, thresholdPower.data(), smoothing, range);
+        gateBins(spectrum.re.data(), spectrum.im.data(), g, thresholdPower.data(), smoothing, DeltaGain(delta), range);
     }
 }

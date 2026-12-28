@@ -70,7 +70,9 @@ Snap and all three stages leave everything outside it untouched.
 - Gate mutes the bins below its threshold.
 - Comp has a fixed 6 dB knee. With Sidechain on, each bin is controlled by the same bin of the sidechain input.
 - Sat applies its shape to the magnitude of each bin. Linear and Sine are wavefolders.
-- Delta plays only what that stage removed or changed.
+- Delta replaces the stage's output with what the stage would remove, and passes it on to the later stages and Mix.
+  Each stage has its own switch. Comp's Makeup and Sat's Level set the volume of the delta; the gain from Drive is not
+  part of it. A delta is silent outside the frequency range.
 
 The white line offsets the stage's threshold (Drive for Sat) by frequency.
 Click the line or double-click the graph to add a point, and right-click a point

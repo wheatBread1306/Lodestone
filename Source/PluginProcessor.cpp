@@ -31,6 +31,7 @@ LodestoneAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessor
       amount(*s.getRawParameterValue(Parameters::AMOUNT_ID)),
       gateOn(*s.getRawParameterValue(Parameters::GATE_ON_ID)),
       gateThreshold(*s.getRawParameterValue(Parameters::GATE_THRESHOLD_ID)),
+      gateDelta(*s.getRawParameterValue(Parameters::GATE_DELTA_ID)),
       compOn(*s.getRawParameterValue(Parameters::COMP_ON_ID)),
       compSidechain(*s.getRawParameterValue(Parameters::COMP_SIDECHAIN_ID)),
       compThreshold(*s.getRawParameterValue(Parameters::COMP_THRESHOLD_ID)),
@@ -38,11 +39,12 @@ LodestoneAudioProcessor::RawParameters::RawParameters(const juce::AudioProcessor
       compAttack(*s.getRawParameterValue(Parameters::COMP_ATTACK_ID)),
       compRelease(*s.getRawParameterValue(Parameters::COMP_RELEASE_ID)),
       compMakeup(*s.getRawParameterValue(Parameters::COMP_MAKEUP_ID)),
+      compDelta(*s.getRawParameterValue(Parameters::COMP_DELTA_ID)),
       satOn(*s.getRawParameterValue(Parameters::SAT_ON_ID)),
       satDrive(*s.getRawParameterValue(Parameters::SAT_DRIVE_ID)),
       satShape(*s.getRawParameterValue(Parameters::SAT_SHAPE_ID)),
       satLevel(*s.getRawParameterValue(Parameters::SAT_LEVEL_ID)),
-      delta(*s.getRawParameterValue(Parameters::DELTA_ID)),
+      satDelta(*s.getRawParameterValue(Parameters::SAT_DELTA_ID)),
       mix(*s.getRawParameterValue(Parameters::MIX_ID)),
       output(*s.getRawParameterValue(Parameters::OUTPUT_ID))
 {
@@ -111,12 +113,6 @@ Lodestone::LodestoneEngine::Settings LodestoneAudioProcessor::readSettings() con
     const auto index = [value](const std::atomic<float>& p) { return static_cast<int>(value(p)); };
     const auto isOn = [value](const std::atomic<float>& p) { return value(p) > 0.5f; };
 
-    // Ignore Delta for a stage that is off
-    auto delta = static_cast<Lodestone::Delta>(index(raw.delta));
-    if ((delta == Lodestone::Delta::gate && !isOn(raw.gateOn)) || (delta == Lodestone::Delta::comp && !isOn(raw.compOn))
-        || (delta == Lodestone::Delta::sat && !isOn(raw.satOn)))
-        delta = Lodestone::Delta::off;
-
     return {
         .quality = static_cast<Lodestone::Quality>(index(raw.quality)),
         .mode = static_cast<Lodestone::TargetMode>(index(raw.mode)),
@@ -125,6 +121,7 @@ Lodestone::LodestoneEngine::Settings LodestoneAudioProcessor::readSettings() con
         .lowHz = value(raw.rangeLow),
         .highHz = value(raw.rangeHigh),
         .gateDb = isOn(raw.gateOn) ? value(raw.gateThreshold) : Lodestone::SpectralGate::offDecibels,
+        .gateDelta = isOn(raw.gateOn) && isOn(raw.gateDelta),
         .compOn = isOn(raw.compOn),
         .compSidechain = isOn(raw.compSidechain),
         .comp = {
@@ -132,13 +129,14 @@ Lodestone::LodestoneEngine::Settings LodestoneAudioProcessor::readSettings() con
             .ratio = value(raw.compRatio),
             .attackMs = value(raw.compAttack),
             .releaseMs = value(raw.compRelease),
-            .makeupDb = value(raw.compMakeup)
+            .makeupDb = value(raw.compMakeup),
+            .delta = isOn(raw.compDelta)
         },
         .satOn = isOn(raw.satOn),
         .driveDb = value(raw.satDrive),
         .satShape = static_cast<Lodestone::SaturatorShape>(index(raw.satShape)),
         .satLevelDb = value(raw.satLevel),
-        .delta = delta,
+        .satDelta = isOn(raw.satDelta),
         .mix = value(raw.mix) * 0.01f,
         .outputDb = value(raw.output)
     };
@@ -164,7 +162,6 @@ void LodestoneAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
 void LodestoneAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     auto settings = readSettings();
-    settings.delta = Lodestone::Delta::off;
     settings.mix = 0.0f;
     settings.outputDb = 0.0f;
     engine.setSettings(settings);

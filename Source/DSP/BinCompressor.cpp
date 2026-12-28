@@ -41,11 +41,11 @@ namespace Lodestone
         }
 
         void applyGains(float* const __restrict re, float* const __restrict im, const float* const __restrict gain,
-                        const float makeup, const BinRange range) noexcept
+                        const float makeup, const DeltaGain delta, const BinRange range) noexcept
         {
             for (int i = range.begin; i < range.end; ++i)
             {
-                const float g = gain[i] * makeup;
+                const float g = (delta.offset + delta.sign * gain[i]) * makeup;
                 re[i] *= g;
                 im[i] *= g;
             }
@@ -91,6 +91,6 @@ namespace Lodestone
         computeGains(detector.re.data(), detector.im.data(), meanSquare.data(), gain.data(),
                      thresholdOffset.data(), curve, range);
         applyGains(spectrum.re.data(), spectrum.im.data(), gain.data(),
-                   ApproxMath::fastDecibelsToGain(settings.makeupDb), range);
+                   ApproxMath::fastDecibelsToGain(settings.makeupDb), DeltaGain(settings.delta), range);
     }
 }

@@ -134,9 +134,9 @@ namespace Gui
           compOn(get(p, Parameters::COMP_ON_ID), {}),
           compSidechain(get(p, Parameters::COMP_SIDECHAIN_ID), "Sidechain"),
           satOn(get(p, Parameters::SAT_ON_ID), {}),
-          gateDelta(get(p, Parameters::DELTA_ID), "Delta", 1.0f),
-          compDelta(get(p, Parameters::DELTA_ID), "Delta", 2.0f),
-          satDelta(get(p, Parameters::DELTA_ID), "Delta", 3.0f),
+          gateDelta(get(p, Parameters::GATE_DELTA_ID), "Delta"),
+          compDelta(get(p, Parameters::COMP_DELTA_ID), "Delta"),
+          satDelta(get(p, Parameters::SAT_DELTA_ID), "Delta"),
           satShape(static_cast<juce::AudioParameterChoice&>(get(p, Parameters::SAT_SHAPE_ID)))
     {
         setOpaque(true);

@@ -47,13 +47,18 @@ namespace Lodestone
         }
     };
 
-    // Outputs what the stage removed (before - after). Comp excludes makeup. Same order as Stage from 1.
-    enum class Delta { off, gate, comp, sat };
-
     // [begin, end); bins outside are left untouched
     struct BinRange final
     {
         int begin = 0, end = 0;
+    };
+
+    // Applied gain = offset + sign * gain. With delta on, a stage outputs what it would remove.
+    struct DeltaGain final
+    {
+        float offset, sign;
+
+        explicit constexpr DeltaGain(const bool delta) noexcept : offset(delta ? 1.0f : 0.0f), sign(delta ? -1.0f : 1.0f) {}
     };
 
     struct alignas(32) BinArray final
